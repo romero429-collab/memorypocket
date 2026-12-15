@@ -1,0 +1,9 @@
+{
+  "type": "capture.submitted",
+  "version": "1",
+  "id": "cap_dentist",
+  "kind": "audio",
+  "created_at": "2026-12-15T12:00:00Z",
+  "text": "Dentist next Tuesday at 3",
+  "keep_original": true
+}

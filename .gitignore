@@ -1,0 +1,15 @@
+/target
+**/*.rs.bk
+node_modules/
+.expo/
+dist/
+web-build/
+.expo-shared/
+npm-debug.log*
+.bazel/
+bazel-*
+user.bazelrc
+*.log
+.DS_Store
+coverage/
+*.tsbuildinfo

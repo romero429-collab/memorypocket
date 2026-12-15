@@ -1,0 +1,8 @@
+exports_files([
+    "capture.submitted.schema.json",
+    "extraction.result.schema.json",
+    "schedule.create.schema.json",
+    "examples/capture.submitted.json",
+    "examples/extraction.result.json",
+    "examples/schedule.create.json",
+])
