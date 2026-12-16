@@ -1,0 +1,28 @@
+{
+  "type": "extraction.result",
+  "version": "1",
+  "capture_id": "cap_dentist",
+  "items": [
+    {
+      "id": "cap_dentist_item_000",
+      "kind": "task",
+      "raw_text": "Dentist",
+      "normalized": "Dentist",
+      "confidence": 0.58
+    },
+    {
+      "id": "cap_dentist_item_001",
+      "kind": "date",
+      "raw_text": "next Tuesday",
+      "normalized": "2026-12-22",
+      "confidence": 0.78
+    },
+    {
+      "id": "cap_dentist_item_002",
+      "kind": "time",
+      "raw_text": "at 3",
+      "normalized": "15:00",
+      "confidence": 0.62
+    }
+  ]
+}

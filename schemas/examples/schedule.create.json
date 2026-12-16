@@ -1,0 +1,28 @@
+{
+  "type": "schedule.create",
+  "version": "1",
+  "capture_id": "cap_dentist",
+  "events": [
+    {
+      "id": "cap_dentist_event",
+      "capture_id": "cap_dentist",
+      "title": "Dentist",
+      "starts_at": "2026-12-22T15:00:00Z",
+      "ends_at": "2026-12-22T16:00:00Z",
+      "targets": ["apple"],
+      "confidence": 0.62
+    }
+  ],
+  "reminders": [
+    {
+      "id": "cap_dentist_reminder",
+      "capture_id": "cap_dentist",
+      "title": "Dentist",
+      "due_at": "2026-12-22T15:00:00Z",
+      "read_aloud": false,
+      "done": false,
+      "confidence": 0.62
+    }
+  ],
+  "bills": []
+}

@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://memorypocket.app/schemas/capture.submitted.schema.json",
+  "title": "capture.submitted",
+  "description": "A confirmed photo or sound handed from the phone to the core.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["type", "version", "id", "kind", "created_at", "keep_original"],
+  "properties": {
+    "type": { "const": "capture.submitted" },
+    "version": { "const": "1" },
+    "id": { "type": "string", "minLength": 1 },
+    "kind": { "enum": ["photo", "audio", "video"] },
+    "created_at": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]+)?Z$"
+    },
+    "text": { "type": "string" },
+    "local_path": { "type": "string" },
+    "keep_original": { "type": "boolean" }
+  }
+}

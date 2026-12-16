@@ -1,0 +1,36 @@
+load("@crates//:defs.bzl", "aliases", "all_crate_deps")
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+
+SCHEMA_FILES = [
+    "//schemas:capture.submitted.schema.json",
+    "//schemas:extraction.result.schema.json",
+    "//schemas:schedule.create.schema.json",
+    "//schemas:examples/capture.submitted.json",
+    "//schemas:examples/extraction.result.json",
+    "//schemas:examples/schedule.create.json",
+]
+
+rust_library(
+    name = "memorypocket_core",
+    srcs = glob(["src/**/*.rs"]),
+    aliases = aliases(),
+    compile_data = SCHEMA_FILES,
+    crate_name = "memorypocket_core",
+    edition = "2021",
+    proc_macro_deps = all_crate_deps(proc_macro = True),
+    visibility = ["//visibility:public"],
+    deps = all_crate_deps(normal = True),
+)
+
+rust_test(
+    name = "memorypocket_core_test",
+    aliases = aliases(
+        normal = True,
+        proc_macro = True,
+    ),
+    compile_data = SCHEMA_FILES,
+    crate = ":memorypocket_core",
+    edition = "2021",
+    proc_macro_deps = all_crate_deps(proc_macro = True),
+    deps = all_crate_deps(normal = True),
+)

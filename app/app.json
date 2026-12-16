@@ -1,0 +1,23 @@
+{
+  "expo": {
+    "name": "MemoryPocket",
+    "slug": "memorypocket",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "newArchEnabled": false,
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "app.memorypocket.mobile"
+    },
+    "android": {
+      "package": "app.memorypocket.mobile"
+    },
+    "web": {
+      "bundler": "metro"
+    },
+    "plugins": [
+      "expo-asset"
+    ]
+  }
+}

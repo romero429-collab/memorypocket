@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://memorypocket.app/schemas/extraction.result.schema.json",
+  "title": "extraction.result",
+  "description": "Facts the rules engine pulled from one capture.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["type", "version", "capture_id", "items"],
+  "properties": {
+    "type": { "const": "extraction.result" },
+    "version": { "const": "1" },
+    "capture_id": { "type": "string", "minLength": 1 },
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "kind", "raw_text", "normalized", "confidence"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "kind": {
+            "enum": ["date", "time", "amount", "due_date", "sender", "task"]
+          },
+          "raw_text": { "type": "string" },
+          "normalized": { "type": ["string", "null"] },
+          "confidence": { "type": "number", "minimum": 0, "maximum": 1 }
+        }
+      }
+    }
+  }
+}
