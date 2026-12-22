@@ -1,88 +1,17 @@
-import { useEffect, useState } from "react";
 import { ActivityIndicator, SafeAreaView, StyleSheet, View } from "react-native";
 import { StatusBar } from "expo-status-bar";
 
-import { audioDraft, INITIAL_POSTS, INITIAL_STORIES, photoDraft } from "./src/mock";
 import { CheckScreen } from "./src/screens/CheckScreen";
 import { HomeScreen } from "./src/screens/HomeScreen";
 import { MoneyScreen } from "./src/screens/MoneyScreen";
 import { SettingsScreen } from "./src/screens/SettingsScreen";
-import { loadSettings, saveSettings } from "./src/settings";
-import { DEFAULT_SETTINGS, sanitizeSettings } from "./src/settingsModel";
 import { theme } from "./src/theme";
-import type { AppSettings, CheckDraft, FeedPost, StoryReminder } from "./src/types";
-
-type ScreenName = "home" | "check" | "settings" | "money";
+import { usePocket } from "./src/usePocket";
 
 export default function App() {
-  const [ready, setReady] = useState(false);
-  const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
-  const [screen, setScreen] = useState<ScreenName>("home");
-  const [posts, setPosts] = useState<FeedPost[]>(INITIAL_POSTS);
-  const [stories, setStories] = useState<StoryReminder[]>(INITIAL_STORIES);
-  const [selectedStoryId, setSelectedStoryId] = useState<string | null>(null);
-  const [draft, setDraft] = useState<CheckDraft | null>(null);
+  const pocket = usePocket();
 
-  useEffect(() => {
-    let active = true;
-    loadSettings().then((loaded) => {
-      if (!active) return;
-      setSettings(loaded);
-      setReady(true);
-    });
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  function updateSettings(next: AppSettings) {
-    const clean = sanitizeSettings(next);
-    setSettings(clean);
-    void saveSettings(clean);
-  }
-
-  function openCapture(kind: "photo" | "audio") {
-    const captureId = `cap_${Date.now()}`;
-    const next = kind === "photo" ? photoDraft(captureId) : audioDraft(captureId);
-    setDraft(next);
-    setScreen("check");
-  }
-
-  function commitCheck() {
-    if (!draft) return;
-    const selected = draft.rows.filter((row) => row.selected);
-    const post: FeedPost = {
-      id: draft.captureId,
-      kind: draft.kind,
-      createdLabel: "Just now",
-      text: draft.text,
-      chips: selected.flatMap((row) => {
-        if (row.bucket === "bill") return [row.title, row.detail];
-        if (row.bucket === "event") return [row.detail];
-        return ["Reminder"];
-      }),
-      keepOriginal: settings.keepOriginals,
-    };
-    const added: StoryReminder[] = selected
-      .filter((row) => row.bucket === "reminder")
-      .map((row) => ({
-        id: row.id,
-        title: row.title,
-        timeLabel: "From this capture",
-        readAloud: settings.readRemindersAloud,
-      }));
-    setPosts((current) => [post, ...current]);
-    setStories((current) => [...added, ...current]);
-    setDraft(null);
-    setScreen("home");
-  }
-
-  function deletePost(id: string) {
-    setPosts((current) => current.filter((post) => post.id !== id));
-    setStories((current) => current.filter((story) => !story.id.startsWith(id)));
-  }
-
-  if (!ready || (screen === "check" && !draft)) {
+  if (!pocket.ready || (pocket.screen === "check" && !pocket.draft)) {
     return (
       <View style={styles.loading}>
         <ActivityIndicator color={theme.accent} />
@@ -93,48 +22,64 @@ export default function App() {
   return (
     <SafeAreaView style={styles.safe}>
       <StatusBar style="dark" />
-      {screen === "home" ? (
+      {pocket.screen === "home" ? (
         <HomeScreen
-          posts={posts}
-          stories={stories}
-          selectedStoryId={selectedStoryId}
-          settings={settings}
-          onOpenSettings={() => setScreen("settings")}
-          onOpenMoney={() => setScreen("money")}
-          onSelectStory={setSelectedStoryId}
-          onDelete={deletePost}
-          onPhoto={() => openCapture("photo")}
-          onConfirmAudio={() => openCapture("audio")}
+          posts={pocket.posts}
+          stories={pocket.stories}
+          selectedStoryId={pocket.selectedStoryId}
+          settings={pocket.settings}
+          safeToSpendCents={pocket.money?.safe_to_spend_cents ?? null}
+          banner={pocket.banner}
+          onOpenSettings={() => pocket.setScreen("settings")}
+          onOpenMoney={() => pocket.setScreen("money")}
+          onSelectStory={pocket.selectStory}
+          onDelete={(id) => void pocket.deletePost(id)}
+          onPhoto={() => void pocket.onPhoto()}
+          onLatchAudio={() => void pocket.onLatchAudio()}
+          onConfirmAudio={() => void pocket.onConfirmAudio()}
+          onDiscardAudio={() => void pocket.onDiscardAudio()}
         />
       ) : null}
-      {screen === "check" && draft ? (
+      {pocket.screen === "check" && pocket.draft ? (
         <CheckScreen
-          draft={draft}
-          settings={settings}
+          draft={pocket.draft}
+          settings={pocket.settings}
           onToggle={(id) =>
-            setDraft({
-              ...draft,
-              rows: draft.rows.map((row) =>
-                row.id === id ? { ...row, selected: !row.selected } : row,
-              ),
-            })
+            pocket.setDraft((current) =>
+              current
+                ? {
+                    ...current,
+                    rows: current.rows.map((row) =>
+                      row.id === id ? { ...row, selected: !row.selected } : row,
+                    ),
+                  }
+                : current,
+            )
           }
-          onCheck={commitCheck}
-          onBack={() => {
-            setDraft(null);
-            setScreen("home");
-          }}
+          onChangeText={pocket.onDraftText}
+          onCheck={() => void pocket.commitCheck()}
+          onBack={() => void pocket.leaveCheck()}
         />
       ) : null}
-      {screen === "settings" ? (
+      {pocket.screen === "settings" ? (
         <SettingsScreen
-          settings={settings}
-          onChange={updateSettings}
-          onBack={() => setScreen("home")}
+          settings={pocket.settings}
+          onChange={(next) => void pocket.updateSettings(next)}
+          onBack={() => pocket.setScreen("home")}
         />
       ) : null}
-      {screen === "money" ? (
-        <MoneyScreen settings={settings} onBack={() => setScreen("home")} />
+      {pocket.screen === "money" ? (
+        <MoneyScreen
+          settings={pocket.settings}
+          cashOnHandCents={pocket.cashOnHandCents}
+          money={pocket.money}
+          bills={pocket.document.bills}
+          income={pocket.document.income}
+          onCash={(cents) => void pocket.setCash(cents)}
+          onAddIncome={(entry) => void pocket.addIncome(entry)}
+          onDeleteIncome={(id) => void pocket.deleteIncome(id)}
+          onBack={() => pocket.setScreen("home")}
+        />
       ) : null}
     </SafeAreaView>
   );

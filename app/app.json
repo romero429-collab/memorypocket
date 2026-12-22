@@ -2,22 +2,36 @@
   "expo": {
     "name": "MemoryPocket",
     "slug": "memorypocket",
-    "version": "0.1.0",
+    "version": "0.2.0",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "newArchEnabled": false,
     "ios": {
       "supportsTablet": false,
-      "bundleIdentifier": "app.memorypocket.mobile"
+      "bundleIdentifier": "app.memorypocket.mobile",
+      "infoPlist": {
+        "NSCameraUsageDescription": "MemoryPocket uses the camera so you can capture a photo on this device.",
+        "NSMicrophoneUsageDescription": "MemoryPocket uses the microphone so you can capture a sound on this device.",
+        "NSPhotoLibraryUsageDescription": "MemoryPocket opens a photo you already have when the camera is unavailable."
+      }
     },
     "android": {
-      "package": "app.memorypocket.mobile"
+      "package": "app.memorypocket.mobile",
+      "permissions": ["CAMERA", "RECORD_AUDIO", "POST_NOTIFICATIONS"]
     },
     "web": {
       "bundler": "metro"
     },
     "plugins": [
-      "expo-asset"
+      "expo-asset",
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "MemoryPocket uses the camera so you can capture a photo on this device.",
+          "photosPermission": "MemoryPocket opens a photo you already have when the camera is unavailable."
+        }
+      ],
+      "expo-notifications"
     ]
   }
 }

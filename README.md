@@ -2,7 +2,7 @@
 
 MemoryPocket is a free iPhone and Android app for people whose memory is unreliable. One large button captures a photo or a sound. Confirm turns that capture into calendar events, reminders, and bills. The app is local-first: it works offline, and the capture, the extracted facts, and the settings stay on the device.
 
-Version 0.1.0 is the first slice. The Rust core can extract facts and plan a schedule. The Expo app is a shell that shows the profile, the button, the Check screen, and Settings, using sample results until the phone is wired to that core. Video capture, on-device models, and network gateways are later work. Those switches exist in Settings and stay off.
+Version 0.2.0 wires the Expo app to that Rust core. Confirm sends `capture.submitted` and shows the `extraction.result` and `schedule.create` the core returns. The document store stays on the device across restarts. Photo and sound capture use the camera and microphone. Spoken dates and clock times use the device time zone. Reminder nudges and the 30 minute recording note are local notifications, and reminders can be read aloud. Video capture, on-device models, and network gateways are later work. Those switches exist in Settings and stay off.
 
 ## Who it helps
 
@@ -12,9 +12,9 @@ Someone who needs to get a fact out of their head before it disappears. A bill o
 
 The home screen keeps one round button at the bottom. A ring of labels around it shows the modes. Moving into a mode gives a short haptic tick.
 
-| Gesture | Result in 0.1.0 |
+| Gesture | Result in 0.2.0 |
 | --- | --- |
-| Tap | Photo. A short press that stays inside a small movement slop (under half a second, under 16 pixels). |
+| Tap | Photo. Opens the camera. If the camera is unavailable, it opens the photo library. A short press that stays inside a small movement slop (under half a second, under 16 pixels). |
 | Press and hold, then slide down | Sound. Recording latches. |
 | Press and hold, then slide up | Coming soon. No recording starts. This slot is video in version 1.1. |
 | Hold still for 0.5 seconds | Sound. Recording latches, same as a downward slide. |
@@ -30,7 +30,7 @@ Once sound starts, lifting the finger does not stop it. The button turns red and
 - **Confirm** ends the session and opens Check.
 - **Cancel** drops the take. Nothing is extracted and nothing is added to the feed.
 
-If a recording is still going after 30 minutes, the app shows a gentle note: you have been recording for 30 minutes, and you can Confirm or Cancel. In this version that note is on screen. A system notification is not sent yet. The core's separate nudge plan (below) is for reminders after they are due, not for this recording timer.
+If a recording is still going after 30 minutes, the app shows a gentle note: you have been recording for 30 minutes, and you can Confirm or Cancel. On iPhone and Android it also schedules a local notification for that moment when recording starts, and cancels it on Confirm or Cancel. The web preview keeps the on-screen note. The core's separate nudge plan (below) is for reminders after they are due, not for this recording timer.
 
 ## What happens after Confirm
 
@@ -40,8 +40,8 @@ Confirm is the handoff to the task manager in the Rust core.
 2. The core checks Settings. A value outside the allowed range stops the run.
 3. The rules engine reads the text and returns an `extraction.result`: dates, times, amounts, due dates, senders, and tasks. Each item has the words it matched, a normalized value, and a confidence score from 0 to 1.
 4. The scheduler builds a `schedule.create` message: zero or one event, zero or one reminder, and zero or one bill for that capture.
-5. Check shows those proposals. Each row can be included or left out. The confidence is shown as a percent.
-6. **Check** keeps the included rows. In the phone shell they appear on the feed and, for reminders, on the stories strip. In the core, the same step appends them to the on-device document. The shell does not call the core yet, so the feed is session state plus the sample posts. Settings are the part the shell already saves.
+5. Check shows those proposals. Each row can be included or left out. The confidence is shown as a percent. A text field holds the words. Photo and sound files do not transcribe themselves yet, so you type what the picture shows or what you said. The rules run again as the words change.
+6. **Check** keeps the included rows. The core appends the capture, its extracted items, and the included events, reminders, and bills to the on-device document. The phone saves that document. Reminders land on the stories strip when they are due today in the device time zone. If "Keep originals" is off, the file is deleted and the path is not stored.
 
 ### What the rules notice
 
@@ -79,9 +79,9 @@ Check always shows the percent for that row. Leave a row out if the guess is wro
 - **Reminder**, when there is a date that is not only the due date of a bill. If nobody said a clock time, the reminder is at 09:00. If the phrase is "tonight" and there is no clock time, it is at 19:00. Those default times lower the confidence. "Read reminders aloud" is copied from Settings onto the reminder.
 - **Bill**, when there is an amount and a date or due date. The payee is the sender, or "Bill" if none was found. The amount is stored in cents. A bill that has no separate task and no clock time does not also become a reminder.
 
-Week 1 stores spoken clock times as UTC. A later phone adapter will apply the device time zone before anything is written to Apple, Google, or Samsung calendar apps.
+Spoken clock times are civil times in the device time zone. The phone sends `utc_offset_minutes` (minutes east of UTC) with the capture. US Pacific in December is -480, so "at 3" on 22 December 2026 is stored as `2026-12-22T23:00:00Z` and shown as 3:00 PM. "Today" and "tomorrow" use the device's calendar date, including late evening when UTC has already rolled forward. An offset of 0 keeps the older UTC behavior. Calendar apps are still not opened. Targets are saved on the event for a later copy.
 
-The shell's Check screen uses two fixed samples so you can walk the path without the bridge:
+The same phrases still resolve the same way. With the clock set to Tuesday 15 December 2026 at 12:00 UTC and offset 0:
 
 - Sound: "Dentist next Tuesday at 3" becomes an event and a reminder on Tuesday 22 December 2026 at 15:00 UTC, confidence 62%.
 - Photo: a North Grid bill for $45.20 due 5 January 2027. That is a bill only.
@@ -95,15 +95,15 @@ Home is laid out like a profile, not a stack of forms.
 - A card shows safe to spend for the sample money cycle and opens the Money planner.
 - The feed lists captures like posts: photo or sound, the words that were captured, chips for what was extracted, and whether the original file is kept. Delete asks once, then removes the post. In the core, delete also removes events, reminders, and bills that came from that capture.
 
-The two posts and three stories you see on a fresh launch are samples so the profile is not empty. Captures you confirm in this session are added above them. They last until you leave the app. Wiring this list to the core store is week 2 work.
+A fresh install starts empty. Captures you confirm stay in the document store (`memorypocket.store.v2`) and come back after a restart. A settings file from 0.1.0 (`memorypocket.settings.v1`) is read once when the store is missing, then saved into the document. Delete asks once, then the core removes the capture and the events, reminders, and bills linked to it, and the phone deletes the file.
 
 ## Reminders and nudges
 
 A reminder has a title, a due time, a done flag, and a read aloud flag.
 
-**Nudges** are repeats after the due time. The first is at the due time. The next ones follow every nudge interval, and they stop at the maximum per day. Defaults are 15 minutes and 8 nudges. Set the maximum to 0 and the plan is empty. The core function is `plan_nudges`. The phone does not schedule system alarms yet. The 30 minute recording note above is separate and is not counted in this daily cap.
+**Nudges** are repeats after the due time. The first is at the due time. The next ones follow every nudge interval, and they stop at the maximum per day. Defaults are 15 minutes and 8 nudges. Set the maximum to 0 and the plan is empty. The core function is `plan_nudges`. On iPhone and Android the phone schedules those future times as local notifications, and it reschedules them when you change the gap, the cap, or the list. Times that have already passed are not scheduled. The 30 minute recording note above is separate and is not counted in this daily cap. The web preview does not post system notifications.
 
-**Read aloud** is a saved choice. When it is on, new reminders are marked to be spoken, and Check says so. Playback itself is a later update. Nothing is sent to a speech service in this version.
+**Read aloud** is a saved choice. When it is on, new reminders are marked to be spoken. Opening one on the home screen speaks the title and the time with the device's speech API. Nothing is sent to a network speech service.
 
 ## Money planner
 
@@ -117,7 +117,9 @@ The cushion is money you do not treat as spendable. It is the buffer before an o
 
 **Payday mode regular.** The window ends on the next payday, including today if today is that weekday. The amount in Settings is added for that day, unless an income row is already dated on that same day (it is not counted twice). Bills due after that payday wait for the next cycle.
 
-The `recurring` flag on an income row is stored and not used yet. Week 1 counts the dated row only.
+The `recurring` flag on an income row is stored and not used yet. The dated row is what counts.
+
+The Money screen's big number is this formula on your device: cash you enter, income rows, bills from captures, your payday setting, and your cushion, using today's date in the device time zone. The worked example below stays on that screen as a labeled sample so the $475 figure is easy to check. It does not replace the live number.
 
 ### Worked example
 
@@ -154,7 +156,7 @@ The gear in the profile header opens Settings. Values are saved on the device un
 | Keep originals | On | On or off. Applies to captures you take after the change. |
 | Slide direction swap | Off | Off or on |
 | One-handed mode | Off | Off or on. Moves the capture button toward the lower corner. |
-| Read reminders aloud | Off | Off or on. The choice is saved. Speech playback is later. |
+| Read reminders aloud | Off | Off or on. On speaks a reminder when you open it. |
 | Calendar targets | None | Apple, Google, Samsung. Any combination. None means events stay in MemoryPocket. |
 | Local AI fallback | Off | Coming later. Cannot be turned on. |
 | Ollama connection | Off | Coming later. Cannot be turned on. |
@@ -171,22 +173,22 @@ MemoryPocket is local-first.
 - Captures, extracted items, events, reminders, bills, income rows, and settings stay in that document.
 - Original photo and sound files stay on the device when "Keep originals" is on, which is the default. Delete on a feed item removes the post and, in the core, the capture plus the events, reminders, and bills linked to it.
 - The bridge messages may contain the words that were seen or heard, because the rules need that text. They are not uploaded by anything in this repository.
-- Week 1 does not call a model, an Ollama server, or a gateway. Those paths are extension points and they are marked unavailable.
+- This version does not call a model, an Ollama server, or a gateway. Those paths are extension points and they are marked unavailable.
 - A later gateway, if it is built, must ask for consent per item before any capture leaves the device. That code is not in this version.
 - The repository holds no secrets, tokens, serials, or personal identifiers. Expo project ids and EAS credentials are not committed. Add those in your own Expo account when you are ready to build a binary.
 
 ## Architecture
 
-The Rust core is the operator. It owns the data model, the capture pipeline, the rules engine, scheduling, the money planner, and storage with versioned migrations. The Expo app is the interface. Small native adapters, for the camera, the microphone, calendars, and notifications, come later. They will talk to the core with JSON only.
+The Rust core is the operator. It owns the data model, the capture pipeline, the rules engine, scheduling, the money planner, and storage with versioned migrations. The Expo app is the interface. Camera, microphone, local notifications, and speech are device adapters. They talk to the core with JSON only. Copying an event into Apple, Google, or Samsung calendar apps is still later.
 
 ```mermaid
 flowchart TB
   subgraph phone [On the device]
     UI[Expo UI]
-    Adapters[Platform adapters later]
+    Adapters[Camera mic notifications speech]
     Core[Rust core]
     Store[(JSON store schema v2)]
-    UI -->|JSON messages| Core
+    UI -->|core.request JSON| Core
     Adapters --> UI
     Core --> Rules[Rules extractor]
     Core --> Schedule[Scheduler and nudges]
@@ -207,6 +209,24 @@ Not in this version, on purpose: an in-app MCP server, a llama.cpp fallback, an 
 ### JSON bridge
 
 Three messages are specified. Schemas live in `schemas/`. Examples live in `schemas/examples/`. The Rust types use the same field names, and tests reject a document that does not match.
+
+The phone does not call those messages by themselves. It sends one `core.request` and reads one `core.response`. The request carries the current document, the op, and, for a capture, the device offset. The response carries the document to save, plus `extraction.result` and `schedule.create` when the op is `capture.submitted`. Preview does not write the document. `schedule.commit` does, and only for ids in `include_ids`. Other ops are `store.empty`, `capture.delete`, `settings.save`, `income.upsert`, `income.delete`, `money.plan`, and `nudges.plan`. The core never reads or writes a file. The phone does.
+
+```json
+{
+  "type": "core.request",
+  "version": "1",
+  "op": "capture.submitted",
+  "utc_offset_minutes": -480,
+  "now": "2026-12-15T20:00:00Z",
+  "document": { "schema_version": 2 },
+  "message": { "type": "capture.submitted", "version": "1" }
+}
+```
+
+The `document` in that sketch is the full store. The `message` is a complete `capture.submitted` object. `utc_offset_minutes` is minutes east of UTC.
+
+On the web, the app runs the core as WASM (`app/assets/memorypocket_core.wasm`). Expo Go and other hosts without WebAssembly load `app/assets/coreFallback.txt`, which is the same WASM turned into JavaScript. Both export `mp_begin` and `mp_dispatch`. Tests check that the two builds return the same JSON for the dentist phrase. Rebuild both with `sh scripts/build-core.sh` after a core change. CI fails if the committed files drift. The script needs Rust 1.83.0, the `wasm32-unknown-unknown` target, and Node.
 
 `capture.submitted`, from the phone to the core:
 
@@ -332,7 +352,7 @@ npm test
 npm start
 ```
 
-`npm test` checks the gesture state machine, the money formula, and settings sanitizing. It does not need a phone. `npm start` opens the Expo dev tools. Phone binaries are meant to be built with Expo Application Services (EAS), because a Mac is not required:
+`npm test` checks the gesture state machine, the money formula, settings sanitizing, the time zone offset, pocket persistence, nudge and recording schedules, speech lines, and the WASM bridge against the JavaScript fallback. It does not need a phone. `npm start` opens the Expo dev tools. Phone binaries are meant to be built with Expo Application Services (EAS), because a Mac is not required:
 
 ```bash
 cd app
@@ -355,59 +375,69 @@ CARGO_BAZEL_REPIN=1 bazel sync --only=crates
 bazel test //core:memorypocket_core_test
 ```
 
-The Rust toolchain pinned for Bazel is 1.83.0, edition 2021. Schema files are compile inputs so the validation tests can `include_str!` them. If Bazel cannot download toolchains, use Cargo. Do not let a Bazel failure block other work.
+The Rust toolchain pinned for Bazel and for the WASM build is 1.83.0, edition 2021. Schema files are compile inputs so the validation tests can `include_str!` them. If Bazel cannot download toolchains, use Cargo. Do not let a Bazel failure block other work.
+
+### The on-device core binary
+
+```bash
+sh scripts/build-core.sh
+```
+
+That writes `app/assets/memorypocket_core.wasm` and `app/assets/coreFallback.txt`. Commit both when the core changes. The script uses `binaryen` 132 for `wasm2js`. The text file is an asset, not a source module, so the app bundler does not parse it.
 
 ### GitHub Actions
 
 `.github/workflows/ci.yml` runs on pull requests and on pushes to `main`.
 
-- Rust job: `cargo test --workspace --locked`
+- Rust job: Rust 1.83.0, `cargo test --workspace --locked`, then `scripts/build-core.sh` must leave the committed WASM and JS fallback unchanged
 - App job: `npm ci`, `npm run typecheck`, `npm test`
 
 The workflow sets `contents: read` and uses no secrets.
 
 ## Versioning and releases
 
-The version is **0.1.0** in all of these places:
+The version is **0.2.0** in all of these places:
 
 - `core/Cargo.toml` (via the workspace)
 - `app/package.json`
 - `app/app.json`
 - `CHANGELOG.md`
 
-Releases follow semantic versioning. The changelog is the human record. When a release is published, create **one git tag** on the release commit on `main`, named `v` plus the version (`v0.1.0`). Do not tag every pull request. This pull request lands the 0.1.0 tree. The tag is added at publish time, not by the pull request itself.
+Releases follow semantic versioning. The changelog is the human record. When a release is published, create **one git tag** on the release commit on `main`, named `v` plus the version (`v0.2.0`). Do not tag every pull request. The 0.1.0 tag, if you publish that release, belongs on the 0.1.0 commit. This tree is 0.2.0. The tag is added at publish time, not by the pull request itself.
 
 ## Roadmap
 
 | When | What |
 | --- | --- |
-| 0.1.0 (this tree) | Rules engine, JSON bridge, store migrations, Expo shell, Settings, sample Check and Money screens. |
-| Next | Wire the Expo shell to the core over the JSON bridge. Persist the feed. Apply the device time zone. Real photo and microphone capture. System nudges. |
+| 0.1.0 | Rules engine, JSON messages, store migrations, Expo shell, Settings, sample Check and Money screens. |
+| 0.2.0 (this tree) | The phone calls the core. The store survives restarts. Photo and sound capture. Device time zone. Local nudges, the 30 minute recording notification, and read aloud. |
 | 1.1 | Video in the slide-up slot. The "coming soon" label goes away. |
-| Later | Local model fallback, then an Ollama connection, for text the rules cannot read. |
+| Later | Local model fallback, then an Ollama connection, so a photo or a sound does not need typed words. |
+| Later | Copy a confirmed event into Apple, Google, or Samsung calendar apps. |
 | Later | In-app MCP server. |
 | Later | HTTP gateway that asks for consent on each item before it leaves the device. |
 | Later | Agent-to-agent link. |
 
 Each later item should land behind the capability list, off until it works on device, with originals still local by default.
 
-## What 0.1.0 stubs
+## What 0.2.0 still leaves for later
 
-- Camera, microphone, and file bytes. Confirm uses the two sample phrases instead of a real take.
-- The phone does not call the Rust core yet. Extraction on Check is the sample the core produces for those phrases on 15 December 2026.
-- Feed and stories last for the session. Settings are the data the shell persists.
-- Read aloud is stored, not spoken.
-- Calendar apps are not opened. Targets are saved and shown.
-- The 30 minute recording reminder is an on-screen note, not a push notification.
+- Reading text out of a photo, and turning a sound into words. Check has a text field for that until a local model exists.
+- Video capture. The slide slot and the Settings switch stay off.
+- Opening Apple, Google, or Samsung calendar apps. Targets are saved on the event.
+- Local AI, Ollama, the AI gateway, in-app MCP, and agent-to-agent. The capability list marks them unavailable.
+- Recurring income. The flag is stored. The planner counts the dated row.
+- The web preview does not schedule system notifications. iPhone and Android do.
 - Haptics use the platform vibrate API. A device with no vibrator simply does not tick.
-- Video is a label and a disabled setting.
 
 ## Layout
 
 ```
-core/                 Rust crate
+core/                 Rust crate, including the JSON dispatch and WASM entry
 schemas/              JSON Schemas and examples
 app/                  Expo TypeScript shell
+app/assets/           WASM build of the core
+scripts/build-core.sh Rebuild WASM and the JS fallback
 MODULE.bazel          Bazel workspace
 .github/workflows/    CI
 CHANGELOG.md

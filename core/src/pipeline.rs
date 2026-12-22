@@ -9,7 +9,8 @@ use crate::messages::{
     CaptureSubmitted, ExtractionMessageType, ExtractionResult, ScheduleCreate, MESSAGE_VERSION,
 };
 use crate::model::{Capture, CoreError, Settings};
-use crate::schedule::build_schedule;
+use crate::schedule::build_schedule_at;
+use crate::zone::zoned_reference;
 
 /// What Confirm produces: the stored capture, the extraction message, and the
 /// schedule message.
@@ -39,13 +40,26 @@ impl TaskManager {
         now: DateTime<Utc>,
         settings: &Settings,
     ) -> Result<PipelineOutcome, CoreError> {
+        self.run_at(submitted, now, settings, 0)
+    }
+
+    /// Run one capture. `utc_offset_minutes` is the device zone, minutes east of UTC.
+    pub fn run_at(
+        &self,
+        submitted: CaptureSubmitted,
+        now: DateTime<Utc>,
+        settings: &Settings,
+        utc_offset_minutes: i32,
+    ) -> Result<PipelineOutcome, CoreError> {
         settings.validate()?;
         let text = submitted.text.clone().unwrap_or_default();
-        let mut items = self.extractor.extract(&text, now);
+        let reference = zoned_reference(now, utc_offset_minutes);
+        let mut items = self.extractor.extract(&text, reference);
         for (index, item) in items.iter_mut().enumerate() {
             item.id = format!("{}_item_{index:03}", submitted.id);
         }
-        let schedule = build_schedule(&submitted.id, &text, &items, settings);
+        let schedule =
+            build_schedule_at(&submitted.id, &text, &items, settings, utc_offset_minutes);
         let extraction = ExtractionResult {
             message_type: ExtractionMessageType::ExtractionResult,
             version: MESSAGE_VERSION.to_string(),

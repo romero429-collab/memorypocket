@@ -4,6 +4,27 @@ All notable changes to MemoryPocket are recorded here.
 
 The format is based on Keep a Changelog, and this project follows semantic versioning. Each published release gets one git tag, named `v` plus the version, for example `v0.1.0`. Tags are created when a release is published. Pull requests are not tagged on their own.
 
+## [0.2.0] - 2026-12-21
+
+### Added
+
+- `core.request` / `core.response` dispatch so the phone runs the Rust core. Ops cover preview, commit, delete, settings, income, the money plan, and nudge times.
+- Device time zone support. Spoken dates use the local calendar day, and spoken clock times are stored as UTC instants shifted by `utc_offset_minutes`.
+- WASM build of the core for the web, and a JavaScript build of that same module (`app/assets/coreFallback.txt`) for Expo Go when WebAssembly is missing.
+- On-device persistence for the schema v2 document: captures, extracted items, events, reminders, bills, income, and settings. Cash on hand is saved beside the document.
+- Photo capture with the camera, and the photo library when the camera is unavailable. Sound capture with the microphone, latched from the same button.
+- Local notifications for reminder nudges and for the 30 minute recording reminder.
+- Read aloud through the device speech API when that setting is on.
+
+### Changed
+
+- Check shows the core's `extraction.result` and `schedule.create` for the words you type. The feed starts empty and survives a restart.
+- The Money screen uses the live plan. The $475 worked example stays on that screen as a sample.
+
+### Still later
+
+- Video, calendar app copies, on-device transcription, local AI, Ollama, the AI gateway, and agent-to-agent.
+
 ## [0.1.0] - 2026-12-15
 
 ### Added
