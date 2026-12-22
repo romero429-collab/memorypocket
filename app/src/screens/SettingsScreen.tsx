@@ -47,7 +47,7 @@ export function SettingsScreen({ settings, onChange, onBack }: Props) {
       <Text style={styles.title}>Settings</Text>
       <Text style={styles.section}>Nudges</Text>
       <Text style={styles.help}>
-        After a reminder is due, MemoryPocket can nudge again. The gap is {settings.nudgeIntervalMinutes} minutes. The cap is {settings.maxNudgesPerDay} a day. Allowed gap: 5 to 180 minutes. Allowed cap: 0 to 24.
+        After a reminder is due, this phone nudges again. The gap is {settings.nudgeIntervalMinutes} minutes. The cap is {settings.maxNudgesPerDay} a day. Allowed gap: 5 to 180 minutes. Allowed cap: 0 to 24. Set the cap to 0 to schedule none.
       </Text>
       <Stepper
         label="Nudge interval"
@@ -159,14 +159,14 @@ export function SettingsScreen({ settings, onChange, onBack }: Props) {
       />
       <Toggle
         label="Read reminders aloud"
-        help="Saves the choice. Spoken playback arrives in a later update."
+        help="When this is on, opening a reminder speaks it on this device."
         value={settings.readRemindersAloud}
         onValueChange={(readRemindersAloud) => patch({ readRemindersAloud })}
       />
 
       <Text style={styles.section}>Calendars</Text>
       <Text style={styles.help}>
-        Choose where confirmed events should be copied. None selected means they stay in MemoryPocket. All start off.
+        Choose where confirmed events should be copied later. Copying into those calendar apps is not built yet. None selected means the event stays in MemoryPocket.
       </Text>
       {CALENDARS.map((target) => (
         <Toggle
@@ -178,7 +178,7 @@ export function SettingsScreen({ settings, onChange, onBack }: Props) {
       ))}
 
       <Text style={styles.section}>Coming later</Text>
-      <Text style={styles.help}>These stay off. They are not available in version 0.1.0.</Text>
+      <Text style={styles.help}>These stay off. They are not available in version 0.2.0.</Text>
       <Toggle label="Local AI fallback" value={false} disabled />
       <Toggle label="Ollama connection" value={false} disabled />
       <Toggle label="AI gateway" value={false} disabled />

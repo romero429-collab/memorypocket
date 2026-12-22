@@ -1,16 +1,17 @@
 //! Turn extracted facts into events, reminders, and bills.
 
-use chrono::{DateTime, Duration, NaiveDate, NaiveTime, TimeZone, Utc};
+use chrono::{DateTime, Duration, NaiveDate, NaiveTime, Utc};
 
 use crate::messages::{ScheduleCreate, ScheduleMessageType, MESSAGE_VERSION};
 use crate::model::{Bill, Event, ExtractedItem, ItemKind, Reminder, Settings};
+use crate::zone::local_to_utc;
 
 /// Build the Check-screen proposal for one capture.
 ///
 /// A spoken clock time becomes an event that lasts one hour, plus a reminder.
 /// A date with no clock time becomes a reminder at 09:00, or at 19:00 when the
-/// phrase says "tonight". Week 1 stores those clock times as UTC. The phone
-/// adapter will apply the device time zone in a later week.
+/// phrase says "tonight". Those clock times are civil times. This function
+/// stores them as UTC (offset 0). [`build_schedule_at`] applies the device offset.
 ///
 /// An amount plus a due date becomes a bill. A bill with no separate task and
 /// no clock time does not also become a reminder.
@@ -19,6 +20,17 @@ pub fn build_schedule(
     text: &str,
     items: &[ExtractedItem],
     settings: &Settings,
+) -> ScheduleCreate {
+    build_schedule_at(capture_id, text, items, settings, 0)
+}
+
+/// Same as [`build_schedule`], with the device offset in minutes east of UTC.
+pub fn build_schedule_at(
+    capture_id: &str,
+    text: &str,
+    items: &[ExtractedItem],
+    settings: &Settings,
+    utc_offset_minutes: i32,
 ) -> ScheduleCreate {
     let due = best(items, ItemKind::DueDate);
     let date = best(items, ItemKind::Date);
@@ -68,7 +80,7 @@ pub fn build_schedule(
             } else {
                 (default_morning(), when.confidence * 0.85)
             };
-            let start = Utc.from_utc_datetime(&day.and_time(clock));
+            let start = local_to_utc(day, clock, utc_offset_minutes);
             let confidence = round2(when.confidence.min(clock_confidence));
             let title = title_for(text, task, sender, !bills.is_empty());
             if time.is_some() {
@@ -185,6 +197,7 @@ mod tests {
     use super::*;
     use crate::extract::{extract_items, fixed_now};
     use crate::model::{CalendarTarget, PaydayMode};
+    use chrono::TimeZone;
 
     fn scheduled(text: &str, settings: &Settings) -> ScheduleCreate {
         let items = extract_items(text, fixed_now());
@@ -294,6 +307,18 @@ mod tests {
         let mut settings = Settings::default();
         settings.max_nudges_per_day = 0;
         assert!(plan_nudges(fixed_now(), &settings).is_empty());
+    }
+
+    #[test]
+    fn device_offset_shifts_a_spoken_clock_off_utc() {
+        let text = "Dentist next Tuesday at 3";
+        let items = extract_items(text, fixed_now());
+        let schedule = build_schedule_at("cap_test", text, &items, &Settings::default(), -480);
+        assert_eq!(
+            schedule.events[0].starts_at,
+            Utc.with_ymd_and_hms(2026, 12, 22, 23, 0, 0).unwrap()
+        );
+        assert_eq!(schedule.reminders[0].due_at, schedule.events[0].starts_at);
     }
 
     #[test]

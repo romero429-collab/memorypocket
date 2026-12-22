@@ -4,7 +4,7 @@ import { CaptureButton } from "../components/CaptureButton";
 import { FeedPost } from "../components/FeedPost";
 import { ProfileHeader } from "../components/ProfileHeader";
 import { StoriesStrip } from "../components/StoriesStrip";
-import { exampleCycle, formatDollars } from "../money";
+import { formatDollars } from "../money";
 import { theme } from "../theme";
 import type { AppSettings, FeedPost as FeedPostData, StoryReminder } from "../types";
 
@@ -13,12 +13,16 @@ interface Props {
   stories: StoryReminder[];
   selectedStoryId: string | null;
   settings: AppSettings;
+  safeToSpendCents: number | null;
+  banner: string | null;
   onOpenSettings: () => void;
   onOpenMoney: () => void;
   onSelectStory: (id: string) => void;
   onDelete: (id: string) => void;
   onPhoto: () => void;
+  onLatchAudio: () => void;
   onConfirmAudio: () => void;
+  onDiscardAudio: () => void;
 }
 
 export function HomeScreen({
@@ -26,14 +30,17 @@ export function HomeScreen({
   stories,
   selectedStoryId,
   settings,
+  safeToSpendCents,
+  banner,
   onOpenSettings,
   onOpenMoney,
   onSelectStory,
   onDelete,
   onPhoto,
+  onLatchAudio,
   onConfirmAudio,
+  onDiscardAudio,
 }: Props) {
-  const safe = exampleCycle(settings.overdraftCushionCents);
   const selected = stories.find((story) => story.id === selectedStoryId);
   return (
     <View style={styles.screen}>
@@ -48,10 +55,11 @@ export function HomeScreen({
           selectedId={selectedStoryId}
           onSelect={onSelectStory}
         />
+        {banner ? <Text style={styles.banner}>{banner}</Text> : null}
         {selected ? (
           <Text style={styles.storyDetail}>
             {selected.title}. {selected.timeLabel}.
-            {selected.readAloud ? " Will read aloud." : ""}
+            {selected.readAloud ? " Marked to read aloud." : ""}
           </Text>
         ) : null}
         <Pressable
@@ -61,8 +69,12 @@ export function HomeScreen({
           style={styles.money}
         >
           <Text style={styles.moneyLabel}>Safe to spend</Text>
-          <Text style={styles.moneyValue}>{formatDollars(safe.safeToSpendCents)}</Text>
-          <Text style={styles.moneyNote}>Sample cycle through Friday. Tap for the breakdown.</Text>
+          <Text style={styles.moneyValue}>
+            {safeToSpendCents == null ? "..." : formatDollars(safeToSpendCents)}
+          </Text>
+          <Text style={styles.moneyNote}>
+            From cash, income, and bills on this device. Tap for the breakdown.
+          </Text>
         </Pressable>
         {posts.length === 0 ? (
           <Text style={styles.empty}>No captures yet. Use the button below.</Text>
@@ -74,7 +86,9 @@ export function HomeScreen({
         swapped={settings.slideDirectionSwap}
         oneHanded={settings.oneHandedMode}
         onPhoto={onPhoto}
+        onLatchAudio={onLatchAudio}
         onConfirmAudio={onConfirmAudio}
+        onDiscardAudio={onDiscardAudio}
       />
     </View>
   );
@@ -85,6 +99,15 @@ const styles = StyleSheet.create({
   list: { flex: 1 },
   scroll: { paddingBottom: 16 },
   storyDetail: { marginHorizontal: 20, marginTop: 8, color: theme.ink },
+  banner: {
+    marginHorizontal: 16,
+    marginTop: 12,
+    backgroundColor: "#fff7ed",
+    color: theme.ink,
+    borderRadius: 12,
+    padding: 12,
+    lineHeight: 20,
+  },
   money: {
     marginHorizontal: 16,
     marginTop: 16,

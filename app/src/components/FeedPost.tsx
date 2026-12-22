@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Audio } from "expo-av";
+import { Image, Pressable, StyleSheet, Text, View } from "react-native";
 
 import { theme } from "../theme";
 import type { FeedPost as FeedPostData } from "../types";
@@ -19,11 +20,37 @@ export function FeedPost({ post, onDelete }: Props) {
         </View>
         <Text style={styles.time}>{post.createdLabel}</Text>
       </View>
-      <View style={[styles.preview, post.kind === "audio" && styles.previewAudio]}>
-        <Text style={styles.previewText}>
-          {post.kind === "photo" ? "Photo on this device" : "Sound on this device"}
-        </Text>
-      </View>
+      {post.imageUri ? (
+        <Image
+          source={{ uri: post.imageUri }}
+          accessibilityLabel="Captured photo"
+          resizeMode="cover"
+          style={styles.photo}
+        />
+      ) : (
+        <View style={[styles.preview, post.kind === "audio" && styles.previewAudio]}>
+          <Text style={styles.previewText}>
+            {post.kind === "photo" ? "Photo on this device" : "Sound on this device"}
+          </Text>
+        </View>
+      )}
+      {post.audioUri ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Play sound"
+          onPress={() => {
+            void Audio.Sound.createAsync({ uri: post.audioUri as string }).then(async ({ sound }) => {
+              sound.setOnPlaybackStatusUpdate((status) => {
+                if (status.isLoaded && status.didJustFinish) void sound.unloadAsync();
+              });
+              await sound.playAsync();
+            });
+          }}
+          style={styles.play}
+        >
+          <Text style={styles.playText}>Play sound</Text>
+        </Pressable>
+      ) : null}
       <Text style={styles.body}>{post.text}</Text>
       <View style={styles.chips}>
         {post.chips.map((chip, index) => (
@@ -98,6 +125,9 @@ const styles = StyleSheet.create({
   },
   previewAudio: { backgroundColor: "#d7efe9" },
   previewText: { color: theme.ink, fontWeight: "600" },
+  photo: { marginTop: 12, height: 180, borderRadius: 12, backgroundColor: "#efe7dc" },
+  play: { marginTop: 8, alignSelf: "flex-start" },
+  playText: { color: theme.accent, fontWeight: "700" },
   body: { marginTop: 12, color: theme.ink, fontSize: 16, lineHeight: 22 },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 10 },
   chip: {

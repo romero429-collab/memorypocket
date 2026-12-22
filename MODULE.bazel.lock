@@ -94,12 +94,12 @@
     "@@rules_rust~//crate_universe:extensions.bzl%crate": {
       "general": {
         "bzlTransitiveDigest": "hVBHcjtfQuOgTFZBVHA/Fo5KKePinoRp89k6cSSEEuA=",
-        "usagesDigest": "lKq12IjjTIdUSyX3wdhhLc01oK5clkLI8fxnFw+ycWY=",
+        "usagesDigest": "N9Dr9kEfKwKFVjlETdcM8oqs2v8294JHftdI4G91Yzc=",
         "recordedFileInputs": {
-          "@@//Cargo.toml": "ef2d8d39a86e4bffdf8a6c034e995a88bd8a6d1f4054e0e45c1731db1e62f9a3",
-          "@@//core/Cargo.toml": "3c111fd0af4243f351f27a4ae63b750adadf37cc64e322036595fe25d594baf5",
-          "@@//Cargo.lock": "3dc652542932814b433e886af249c67df4b2546d588cc3c50c0fd8435258964c",
-          "@@//MODULE.bazel": "042174d25445b602044437da81aaf32af5669655bafd0bdde0ce25a88a33a8b1",
+          "@@//Cargo.toml": "5ea6d3e0b0095a67dd4ef59432f10bc91b556a71dee306981c4ca374c86a9389",
+          "@@//core/Cargo.toml": "5d7d617d8c26f9bdc0ef677052d42a305dad433b229b3de648a7d8917c60b625",
+          "@@//Cargo.lock": "45febf8cb5dae87ea01f5fa582d197592ed0e95f929887724ef46242e18b28f7",
+          "@@//MODULE.bazel": "0641c5d9bc65da95bdcba4d9c518a753b0a4d52cab451d331569c03e364e817a",
           "@@rules_rust~~rust_host_tools~rust_host_tools//rust_host_tools": "ENOENT"
         },
         "recordedDirentsInputs": {},

@@ -5,6 +5,9 @@ edition.workspace = true
 publish.workspace = true
 description = "On-device core for MemoryPocket: model, rules, schedule, and store."
 
+[lib]
+crate-type = ["rlib", "cdylib"]
+
 [dependencies]
 chrono = { version = "=0.4.39", default-features = false, features = ["std", "serde"] }
 regex = "=1.11.1"

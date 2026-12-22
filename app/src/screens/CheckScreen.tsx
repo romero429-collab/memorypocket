@@ -1,4 +1,4 @@
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 
 import { theme } from "../theme";
 import type { AppSettings, CheckDraft } from "../types";
@@ -7,6 +7,7 @@ interface Props {
   draft: CheckDraft;
   settings: AppSettings;
   onToggle: (id: string) => void;
+  onChangeText: (text: string) => void;
   onCheck: () => void;
   onBack: () => void;
 }
@@ -17,7 +18,7 @@ const CALENDAR_LABEL: Record<string, string> = {
   samsung: "Samsung",
 };
 
-export function CheckScreen({ draft, settings, onToggle, onCheck, onBack }: Props) {
+export function CheckScreen({ draft, settings, onToggle, onChangeText, onCheck, onBack }: Props) {
   const targets =
     settings.calendarTargets.length === 0
       ? "Saved in MemoryPocket only."
@@ -29,14 +30,35 @@ export function CheckScreen({ draft, settings, onToggle, onCheck, onBack }: Prop
           <Text style={styles.backText}>Back</Text>
         </Pressable>
         <Text style={styles.kicker}>{draft.kind === "photo" ? "Photo" : "Sound"}</Text>
+        {draft.kind === "photo" && draft.localPath ? (
+          <Image
+            source={{ uri: draft.localPath }}
+            accessibilityLabel="Captured photo"
+            resizeMode="cover"
+            style={styles.photo}
+          />
+        ) : null}
         <Text style={styles.title}>Check</Text>
-        <Text style={styles.phrase}>{draft.text}</Text>
+        <Text style={styles.fieldLabel}>Words in this capture</Text>
+        <TextInput
+          accessibilityLabel="Words in this capture"
+          value={draft.text}
+          onChangeText={onChangeText}
+          multiline
+          placeholder="Type what the photo shows or what you said."
+          placeholderTextColor={theme.muted}
+          style={styles.input}
+        />
         <Text style={styles.note}>{draft.note}</Text>
-        <Text style={styles.targets}>{targets}</Text>
+        {draft.error ? <Text style={styles.error}>{draft.error}</Text> : null}
+        <Text style={styles.targets}>{targets} Calendar apps are not opened yet.</Text>
         {settings.readRemindersAloud ? (
           <Text style={styles.note}>
-            Read aloud is on. Speech plays on the phone in a later update. The choice is saved on this device.
+            Read aloud is on. Open a reminder on the home screen and this device speaks it.
           </Text>
+        ) : null}
+        {draft.rows.length === 0 ? (
+          <Text style={styles.note}>Nothing to add yet. The words above are what the rules read.</Text>
         ) : null}
         {draft.rows.map((row) => (
           <Pressable
@@ -59,7 +81,8 @@ export function CheckScreen({ draft, settings, onToggle, onCheck, onBack }: Prop
         accessibilityRole="button"
         accessibilityLabel="Check and save on this device"
         onPress={onCheck}
-        style={styles.check}
+        disabled={!draft.capture}
+        style={[styles.check, !draft.capture && styles.checkOff]}
       >
         <Text style={styles.checkText}>Check</Text>
       </Pressable>
@@ -75,8 +98,22 @@ const styles = StyleSheet.create({
   scroll: { paddingBottom: 12 },
   kicker: { color: theme.accent, fontWeight: "700" },
   title: { fontSize: 32, fontWeight: "700", color: theme.ink, marginTop: 4 },
-  phrase: { marginTop: 12, fontSize: 18, color: theme.ink, lineHeight: 24 },
+  photo: { marginTop: 12, width: "100%", height: 180, borderRadius: 12, backgroundColor: "#efe7dc" },
+  fieldLabel: { marginTop: 16, color: theme.ink, fontWeight: "600" },
+  input: {
+    marginTop: 8,
+    minHeight: 88,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: theme.line,
+    backgroundColor: theme.card,
+    padding: 12,
+    color: theme.ink,
+    fontSize: 18,
+    textAlignVertical: "top",
+  },
   note: { marginTop: 8, color: theme.muted, lineHeight: 20 },
+  error: { marginTop: 8, color: theme.record, lineHeight: 20 },
   targets: { marginTop: 8, color: theme.ink },
   row: {
     marginTop: 12,
@@ -99,6 +136,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  checkOff: { opacity: 0.45 },
   checkText: { color: theme.white, fontSize: 18, fontWeight: "700" },
   backTop: { alignSelf: "flex-start", marginBottom: 12, minHeight: 32, justifyContent: "center" },
   back: { minHeight: 44, alignItems: "center", justifyContent: "center" },

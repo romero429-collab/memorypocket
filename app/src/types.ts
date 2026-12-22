@@ -38,6 +38,8 @@ export interface FeedPost {
   text: string;
   chips: string[];
   keepOriginal: boolean;
+  imageUri?: string | null;
+  audioUri?: string | null;
 }
 
 export interface StoryReminder {
@@ -62,4 +64,10 @@ export interface CheckDraft {
   text: string;
   rows: CheckRow[];
   note: string;
+  localPath: string | null;
+  keepOriginal: boolean;
+  createdAt: string;
+  capture: unknown;
+  schedule: unknown;
+  error: string | null;
 }

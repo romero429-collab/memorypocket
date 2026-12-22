@@ -24,14 +24,18 @@ interface Props {
   swapped: boolean;
   oneHanded: boolean;
   onPhoto: () => void;
+  onLatchAudio: () => void;
   onConfirmAudio: () => void;
+  onDiscardAudio: () => void;
 }
 
 export function CaptureButton({
   swapped,
   oneHanded,
   onPhoto,
+  onLatchAudio,
   onConfirmAudio,
+  onDiscardAudio,
 }: Props) {
   const [snapshot, setSnapshot] = useState<CaptureState>(initialCaptureState());
   const [banner, setBanner] = useState<string | null>(null);
@@ -67,7 +71,10 @@ export function CaptureButton({
     setSnapshot(result.state);
     for (const effect of result.effects) {
       if (effect.type === "haptic") Vibration.vibrate(12);
-      if (effect.type === "latch_audio") latchedAt.current = Date.now();
+      if (effect.type === "latch_audio") {
+        latchedAt.current = Date.now();
+        onLatchAudio();
+      }
       if (effect.type === "show_coming_soon") {
         setBanner("Video is coming in version 1.1.");
       }
@@ -82,6 +89,7 @@ export function CaptureButton({
         stopClock();
         latchedAt.current = null;
         setBanner(null);
+        onDiscardAudio();
       }
       if (effect.type === "recording_nudge") {
         setBanner(
