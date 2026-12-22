@@ -383,7 +383,7 @@ The Rust toolchain pinned for Bazel and for the WASM build is 1.83.0, edition 20
 sh scripts/build-core.sh
 ```
 
-That writes `app/assets/memorypocket_core.wasm` and `app/assets/coreFallback.txt`. Commit both when the core changes. The script uses `binaryen` 132 for `wasm2js`. The text file is an asset, not a source module, so the app bundler does not parse it.
+That writes `app/assets/memorypocket_core.wasm` and `app/assets/coreFallback.txt`. Commit both when the core changes. The script uses `binaryen` 132 for `wasm2js`. It remaps the Cargo home to `/cargo` so the bytes do not depend on where crates were downloaded. The text file is an asset, not a source module, so the app bundler does not parse it.
 
 ### GitHub Actions
 
