@@ -1,17 +1,21 @@
+import { useEffect, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
 
+import type { DeviceCalendar } from "../calendarPlan";
 import { formatDollars } from "../money";
-import {
-  CALENDARS,
-  WEEKDAYS,
-  stepInterval,
-} from "../settingsModel";
+import { WEEKDAYS, stepInterval } from "../settingsModel";
 import { theme } from "../theme";
 import type { AppSettings, CalendarTarget, WeekdayName } from "../types";
 
 interface Props {
   settings: AppSettings;
+  eventCalendars: DeviceCalendar[];
+  reminderCalendars: DeviceCalendar[];
+  selectedEventCalendarIds: string[];
+  selectedReminderCalendarIds: string[];
   onChange: (settings: AppSettings) => void;
+  onCalendars: (eventIds: string[], reminderIds: string[]) => void;
+  onLoadCalendars: () => Promise<unknown>;
   onBack: () => void;
 }
 
@@ -25,18 +29,52 @@ const WEEKDAY_LABEL: Record<WeekdayName, string> = {
   sunday: "Sun",
 };
 
-export function SettingsScreen({ settings, onChange, onBack }: Props) {
+export function SettingsScreen({
+  settings,
+  eventCalendars,
+  reminderCalendars,
+  selectedEventCalendarIds,
+  selectedReminderCalendarIds,
+  onChange,
+  onCalendars,
+  onLoadCalendars,
+  onBack,
+}: Props) {
+  const [calendarNote, setCalendarNote] = useState("Load the writable calendars on this phone.");
+
+  useEffect(() => {
+    void onLoadCalendars();
+    // Load once when Settings opens. The parent callback is recreated each render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    setCalendarNote(
+      eventCalendars.length + reminderCalendars.length === 0
+        ? "No writable calendars are listed yet. Permission may be off, or this preview cannot open the phone calendar store."
+        : "Pick the calendars that should receive a copy. MemoryPocket still keeps its own copy.",
+    );
+  }, [eventCalendars.length, reminderCalendars.length]);
+
   function patch(partial: Partial<AppSettings>) {
     onChange({ ...settings, ...partial });
   }
 
-  function toggleCalendar(target: CalendarTarget) {
-    const has = settings.calendarTargets.includes(target);
-    patch({
-      calendarTargets: has
-        ? settings.calendarTargets.filter((item) => item !== target)
-        : [...settings.calendarTargets, target],
-    });
+  function toggleId(list: string[], id: string): string[] {
+    return list.includes(id) ? list.filter((item) => item !== id) : [...list, id];
+  }
+
+  function syncKinds(eventIds: string[], reminderIds: string[]) {
+    const kinds = new Set<CalendarTarget>();
+    for (const calendar of [...eventCalendars, ...reminderCalendars]) {
+      if (!eventIds.includes(calendar.id) && !reminderIds.includes(calendar.id)) continue;
+      const haystack = `${calendar.sourceName} ${calendar.sourceType} ${calendar.ownerAccount ?? ""}`.toLowerCase();
+      if (haystack.includes("samsung")) kinds.add("samsung");
+      else if (haystack.includes("google") || haystack.includes("gmail")) kinds.add("google");
+      else kinds.add("apple");
+    }
+    patch({ calendarTargets: [...kinds] });
+    onCalendars(eventIds, reminderIds);
   }
 
   return (
@@ -166,19 +204,42 @@ export function SettingsScreen({ settings, onChange, onBack }: Props) {
 
       <Text style={styles.section}>Calendars</Text>
       <Text style={styles.help}>
-        Choose where confirmed events should be copied later. Copying into those calendar apps is not built yet. None selected means the event stays in MemoryPocket.
+        Confirmed events copy into the writable calendars you pick here, using this phone's calendar store. That includes Apple Calendar, Google calendars synced to the phone, and Samsung calendars. On iPhone, reminders can also copy into Apple Reminders. On Android, reminders stay as MemoryPocket notifications. None selected means the item stays in MemoryPocket only. There is no Google sign-in.
       </Text>
-      {CALENDARS.map((target) => (
+      <Text style={styles.help}>{calendarNote}</Text>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Load calendars"
+        onPress={() => void onLoadCalendars()}
+        style={styles.load}
+      >
+        <Text style={styles.loadText}>Load calendars</Text>
+      </Pressable>
+      {eventCalendars.map((calendar) => (
         <Toggle
-          key={target}
-          label={target[0].toUpperCase() + target.slice(1)}
-          value={settings.calendarTargets.includes(target)}
-          onValueChange={() => toggleCalendar(target)}
+          key={`event-${calendar.id}`}
+          label={calendar.title}
+          help={calendar.sourceName || "Event calendar"}
+          value={selectedEventCalendarIds.includes(calendar.id)}
+          onValueChange={() =>
+            syncKinds(toggleId(selectedEventCalendarIds, calendar.id), selectedReminderCalendarIds)
+          }
+        />
+      ))}
+      {reminderCalendars.map((calendar) => (
+        <Toggle
+          key={`reminder-${calendar.id}`}
+          label={`${calendar.title} reminders`}
+          help={calendar.sourceName || "Reminder list"}
+          value={selectedReminderCalendarIds.includes(calendar.id)}
+          onValueChange={() =>
+            syncKinds(selectedEventCalendarIds, toggleId(selectedReminderCalendarIds, calendar.id))
+          }
         />
       ))}
 
       <Text style={styles.section}>Coming later</Text>
-      <Text style={styles.help}>These stay off. They are not available in version 0.2.0.</Text>
+      <Text style={styles.help}>These stay off. They are not available in version 0.3.0.</Text>
       <Toggle label="Local AI fallback" value={false} disabled />
       <Toggle label="Ollama connection" value={false} disabled />
       <Toggle label="AI gateway" value={false} disabled />
@@ -310,4 +371,13 @@ const styles = StyleSheet.create({
   },
   toggleText: { flex: 1 },
   later: { color: theme.muted, marginTop: 2, fontSize: 12 },
+  load: {
+    marginTop: 12,
+    alignSelf: "flex-start",
+    backgroundColor: theme.accent,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  loadText: { color: theme.white, fontWeight: "700" },
 });

@@ -1,0 +1,8 @@
+{
+  "name": "pocket-recognize",
+  "version": "0.3.0",
+  "description": "On-device speech transcription and photo text recognition for MemoryPocket.",
+  "main": "index.ts",
+  "types": "index.ts",
+  "license": "MIT"
+}

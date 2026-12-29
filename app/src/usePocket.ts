@@ -10,6 +10,7 @@ import {
   localDay,
   moneyRequest,
   newId,
+  openRemindersFromDocument,
   postsFromDocument,
   rowsFromSchedule,
   shouldReadAloud,
@@ -18,31 +19,47 @@ import {
   type CoreMoney,
   type PocketFile,
 } from "./bridgeLogic";
+import {
+  completeNativeReminders,
+  copyConfirmedItems,
+  deleteNativeCopies,
+  listWritableCalendars,
+} from "./calendars";
+import type { DeviceCalendar } from "./calendarPlan";
 import { loadDispatch } from "./loadCore";
 import { cancelRecording, deleteFile, startRecording, stopRecording, takePhoto } from "./media";
 import { cancelRecordingReminder, scheduleRecordingReminder, syncReminderNotifications } from "./notify";
+import { recognizeCapture } from "./recognize";
 import { DEFAULT_SETTINGS, sanitizeSettings } from "./settingsModel";
 import { speakReminder } from "./speak";
 import { loadPocketFile, savePocketFile } from "./storage";
-import type { AppSettings, CheckDraft, FeedPost, StoryReminder } from "./types";
+import type { AppSettings, CheckDraft, FeedPost, OpenReminder, StoryReminder } from "./types";
 
 const CHECK_NOTE =
-  "Times use this device's time zone. Type the words from the photo or the sound. Reading them automatically comes later.";
+  "Times use this device's time zone. Reading the photo or the recording happens on this device. You can edit the words. Nothing is saved until you tap Check.";
 
 export type ScreenName = "home" | "check" | "settings" | "money";
 
-export function usePocket() {
-  const [ready, setReady] = useState(false);
-  const [pocket, setPocket] = useState<PocketFile>({
+function blankPocket(): PocketFile {
+  return {
     cash_on_hand_cents: 0,
     document: emptyDocument(),
-  });
+    selected_event_calendar_ids: [],
+    selected_reminder_calendar_ids: [],
+  };
+}
+
+export function usePocket() {
+  const [ready, setReady] = useState(false);
+  const [pocket, setPocket] = useState<PocketFile>(blankPocket());
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
   const [money, setMoney] = useState<CoreMoney | null>(null);
   const [screen, setScreen] = useState<ScreenName>("home");
   const [draft, setDraft] = useState<CheckDraft | null>(null);
   const [banner, setBanner] = useState<string | null>(null);
   const [selectedStoryId, setSelectedStoryId] = useState<string | null>(null);
+  const [eventCalendars, setEventCalendars] = useState<DeviceCalendar[]>([]);
+  const [reminderCalendars, setReminderCalendars] = useState<DeviceCalendar[]>([]);
   const dispatchRef = useRef<((request: string) => string) | null>(null);
   const pocketRef = useRef(pocket);
   const settingsRef = useRef(settings);
@@ -50,6 +67,7 @@ export function usePocket() {
   const draftRef = useRef<CheckDraft | null>(null);
   const textTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const previewTicket = useRef(0);
+  const recognizeTicket = useRef(0);
   pocketRef.current = pocket;
   settingsRef.current = settings;
   draftRef.current = draft;
@@ -72,6 +90,13 @@ export function usePocket() {
     const planned = dispatch(moneyRequest(next, today));
     if (planned.ok && planned.money) setMoney(planned.money);
     await syncReminderNotifications(next.document, clean, zoneRef.current);
+  }
+
+  async function refreshCalendars() {
+    const listed = await listWritableCalendars();
+    setEventCalendars(listed.events);
+    setReminderCalendars(listed.reminders);
+    return listed;
   }
 
   useEffect(() => {
@@ -98,8 +123,10 @@ export function usePocket() {
             settings: coreSettingsFromApp(clean),
           });
           next = {
-            cash_on_hand_cents: 0,
+            ...blankPocket(),
             document: saved.document ?? empty.document ?? emptyDocument(),
+            selected_event_calendar_ids: stored.selected_event_calendar_ids,
+            selected_reminder_calendar_ids: stored.selected_reminder_calendar_ids,
           };
           note = "The saved pocket could not be read. Settings were kept and the feed starts empty.";
         } else {
@@ -128,6 +155,8 @@ export function usePocket() {
     text: string;
     localPath: string | null;
     keepOriginal: boolean;
+    note?: string;
+    recognizing?: boolean;
   }): CheckDraft {
     const response = dispatch(
       captureRequest({
@@ -150,7 +179,7 @@ export function usePocket() {
       captureId: input.id,
       kind: input.kind,
       text: input.text,
-      note: CHECK_NOTE,
+      note: input.note ?? CHECK_NOTE,
       rows,
       localPath: input.localPath,
       keepOriginal: input.keepOriginal,
@@ -158,21 +187,44 @@ export function usePocket() {
       capture: response.capture ?? null,
       schedule: response.schedule ?? null,
       error: response.ok ? null : response.error ?? "The core could not read this capture.",
+      recognizing: input.recognizing === true,
     };
   }
 
   function openDraft(kind: "photo" | "audio", localPath: string | null) {
+    const id = newId("cap");
+    const createdAt = new Date().toISOString();
     const next = preview({
-      id: newId("cap"),
+      id,
       kind,
-      createdAt: new Date().toISOString(),
+      createdAt,
       text: "",
       localPath,
       keepOriginal: settingsRef.current.keepOriginals,
+      note: "Reading this capture on this device. You can type while it works.",
+      recognizing: true,
     });
     setDraft(next);
     setScreen("check");
     setBanner(null);
+    const ticket = ++recognizeTicket.current;
+    void recognizeCapture(kind, localPath).then((outcome) => {
+      if (ticket !== recognizeTicket.current) return;
+      const current = draftRef.current;
+      if (!current || current.captureId !== id) return;
+      const text = current.text.trim() ? current.text : outcome.text;
+      const filled = preview({
+        id: current.captureId,
+        kind: current.kind,
+        createdAt: current.createdAt,
+        text,
+        localPath: current.localPath,
+        keepOriginal: current.keepOriginal,
+        note: current.text.trim() ? current.note : outcome.note,
+        recognizing: false,
+      });
+      setDraft(filled);
+    });
   }
 
   async function onPhoto() {
@@ -206,7 +258,7 @@ export function usePocket() {
   function onDraftText(text: string) {
     const current = draftRef.current;
     if (!current) return;
-    setDraft({ ...current, text });
+    setDraft({ ...current, text, recognizing: false });
     if (textTimer.current) clearTimeout(textTimer.current);
     textTimer.current = setTimeout(() => {
       const latest = draftRef.current;
@@ -219,6 +271,8 @@ export function usePocket() {
         text,
         localPath: latest.localPath,
         keepOriginal: latest.keepOriginal,
+        note: latest.note,
+        recognizing: false,
       });
       if (ticket !== previewTicket.current) return;
       setDraft(next);
@@ -238,6 +292,7 @@ export function usePocket() {
           text: current.text,
           localPath: current.localPath,
           keepOriginal: current.keepOriginal,
+          note: current.note,
         });
         draftRef.current = current;
         setDraft(current);
@@ -259,16 +314,39 @@ export function usePocket() {
       return;
     }
     if (!current.keepOriginal) await deleteFile(current.localPath);
-    await remember(
-      { ...pocketRef.current, document: response.document },
-      settingsRef.current,
+    const includedEvents = (response.document.events ?? []).filter((event) =>
+      includeIds.includes(event.id),
     );
+    const includedReminders = (response.document.reminders ?? []).filter((reminder) =>
+      includeIds.includes(reminder.id),
+    );
+    const copied = await copyConfirmedItems({
+      document: response.document,
+      events: includedEvents,
+      reminders: includedReminders,
+      eventCalendarIds: pocketRef.current.selected_event_calendar_ids,
+      reminderCalendarIds: pocketRef.current.selected_reminder_calendar_ids,
+    });
+    let document = response.document;
+    if (copied.copies.length > 0) {
+      const saved = dispatch({
+        type: "core.request",
+        version: "1",
+        op: "calendar.copies.save",
+        document,
+        copies: copied.copies,
+      });
+      if (saved.ok && saved.document) document = saved.document;
+    }
+    await remember({ ...pocketRef.current, document }, settingsRef.current);
+    if (copied.note) setBanner(copied.note);
     setDraft(null);
     setScreen("home");
   }
 
   async function leaveCheck() {
     const current = draftRef.current;
+    recognizeTicket.current += 1;
     if (textTimer.current) clearTimeout(textTimer.current);
     if (current?.localPath) await deleteFile(current.localPath);
     setDraft(null);
@@ -288,8 +366,34 @@ export function usePocket() {
       setBanner(response.error ?? "That capture was not deleted.");
       return;
     }
+    const copyNote = await deleteNativeCopies(response.calendar_copies ?? []);
     await deleteFile(capture?.local_path);
     if (selectedStoryId?.startsWith(id)) setSelectedStoryId(null);
+    await remember(
+      { ...pocketRef.current, document: response.document },
+      settingsRef.current,
+    );
+    if (copyNote) setBanner(copyNote);
+  }
+
+  async function markReminderDone(id: string) {
+    const response = dispatch({
+      type: "core.request",
+      version: "1",
+      op: "reminder.done",
+      document: pocketRef.current.document,
+      id,
+      done: true,
+    });
+    if (!response.ok || !response.document) {
+      setBanner(response.error ?? "That reminder was not marked done.");
+      return;
+    }
+    const copies = (pocketRef.current.document.calendar_copies ?? []).filter(
+      (copy) => copy.item_id === id && copy.item_kind === "reminder",
+    );
+    await completeNativeReminders(copies);
+    if (selectedStoryId === id) setSelectedStoryId(null);
     await remember(
       { ...pocketRef.current, document: response.document },
       settingsRef.current,
@@ -310,6 +414,17 @@ export function usePocket() {
       return;
     }
     await remember({ ...pocketRef.current, document: response.document }, clean);
+  }
+
+  async function setSelectedCalendars(eventIds: string[], reminderIds: string[]) {
+    await remember(
+      {
+        ...pocketRef.current,
+        selected_event_calendar_ids: eventIds,
+        selected_reminder_calendar_ids: reminderIds,
+      },
+      settingsRef.current,
+    );
   }
 
   async function setCash(cents: number) {
@@ -363,6 +478,7 @@ export function usePocket() {
   const today = localDay(now, zone);
   const posts: FeedPost[] = postsFromDocument(pocket.document, zone, now);
   const stories: StoryReminder[] = storiesFromDocument(pocket.document, zone, today);
+  const openReminders: OpenReminder[] = openRemindersFromDocument(pocket.document, zone);
 
   function selectStory(id: string) {
     setSelectedStoryId(id);
@@ -383,10 +499,17 @@ export function usePocket() {
     banner,
     posts,
     stories,
+    openReminders,
     selectedStoryId,
     selectStory,
     document: pocket.document as CoreDocument,
     cashOnHandCents: pocket.cash_on_hand_cents,
+    selectedEventCalendarIds: pocket.selected_event_calendar_ids,
+    selectedReminderCalendarIds: pocket.selected_reminder_calendar_ids,
+    eventCalendars,
+    reminderCalendars,
+    refreshCalendars,
+    setSelectedCalendars,
     onPhoto,
     onLatchAudio,
     onConfirmAudio,
@@ -395,6 +518,7 @@ export function usePocket() {
     commitCheck,
     leaveCheck,
     deletePost,
+    markReminderDone,
     updateSettings,
     setCash,
     addIncome,

@@ -2,7 +2,7 @@
   "expo": {
     "name": "MemoryPocket",
     "slug": "memorypocket",
-    "version": "0.2.0",
+    "version": "0.3.0",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "newArchEnabled": false,
@@ -12,12 +12,23 @@
       "infoPlist": {
         "NSCameraUsageDescription": "MemoryPocket uses the camera so you can capture a photo on this device.",
         "NSMicrophoneUsageDescription": "MemoryPocket uses the microphone so you can capture a sound on this device.",
-        "NSPhotoLibraryUsageDescription": "MemoryPocket opens a photo you already have when the camera is unavailable."
+        "NSPhotoLibraryUsageDescription": "MemoryPocket opens a photo you already have when the camera is unavailable.",
+        "NSSpeechRecognitionUsageDescription": "MemoryPocket reads a recording on this device so you can check the words before saving.",
+        "NSCalendarsUsageDescription": "MemoryPocket copies a confirmed event into a calendar you choose on this device.",
+        "NSCalendarsFullAccessUsageDescription": "MemoryPocket copies a confirmed event into a calendar you choose on this device.",
+        "NSRemindersUsageDescription": "MemoryPocket copies a confirmed reminder into a reminder list you choose on this device.",
+        "NSRemindersFullAccessUsageDescription": "MemoryPocket copies a confirmed reminder into a reminder list you choose on this device."
       }
     },
     "android": {
       "package": "app.memorypocket.mobile",
-      "permissions": ["CAMERA", "RECORD_AUDIO", "POST_NOTIFICATIONS"]
+      "permissions": [
+        "CAMERA",
+        "RECORD_AUDIO",
+        "POST_NOTIFICATIONS",
+        "READ_CALENDAR",
+        "WRITE_CALENDAR"
+      ]
     },
     "web": {
       "bundler": "metro"
@@ -31,7 +42,15 @@
           "photosPermission": "MemoryPocket opens a photo you already have when the camera is unavailable."
         }
       ],
-      "expo-notifications"
+      "expo-notifications",
+      [
+        "expo-calendar",
+        {
+          "calendarPermission": "MemoryPocket copies a confirmed event into a calendar you choose on this device.",
+          "remindersPermission": "MemoryPocket copies a confirmed reminder into a reminder list you choose on this device."
+        }
+      ],
+      "./modules/pocket-recognize/app.plugin.js"
     ]
   }
 }

@@ -27,8 +27,8 @@ pub use messages::{
     ScheduleMessageType,
 };
 pub use model::{
-    Bill, CalendarTarget, Capture, CaptureKind, CoreError, Event, ExtractedItem, IncomeEntry,
-    ItemKind, PaydayMode, Reminder, Settings, WeekdayName,
+    Bill, CalendarCopy, CalendarCopyKind, CalendarTarget, Capture, CaptureKind, CoreError, Event,
+    ExtractedItem, IncomeEntry, ItemKind, PaydayMode, Reminder, Settings, WeekdayName,
 };
 pub use money::{plan, PlannerInput, PlannerSnapshot};
 pub use pipeline::{PipelineOutcome, TaskManager};

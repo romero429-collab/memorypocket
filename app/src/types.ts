@@ -70,4 +70,12 @@ export interface CheckDraft {
   capture: unknown;
   schedule: unknown;
   error: string | null;
+  recognizing: boolean;
+}
+
+export interface OpenReminder {
+  id: string;
+  title: string;
+  timeLabel: string;
+  dayLabel: string;
 }

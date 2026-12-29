@@ -12,17 +12,9 @@ interface Props {
   onBack: () => void;
 }
 
-const CALENDAR_LABEL: Record<string, string> = {
-  apple: "Apple",
-  google: "Google",
-  samsung: "Samsung",
-};
-
 export function CheckScreen({ draft, settings, onToggle, onChangeText, onCheck, onBack }: Props) {
   const targets =
-    settings.calendarTargets.length === 0
-      ? "Saved in MemoryPocket only."
-      : `Calendars: ${settings.calendarTargets.map((target) => CALENDAR_LABEL[target]).join(", ")}.`;
+    "Confirmed events and reminders copy into the writable calendars picked in Settings. If none are picked, they stay in MemoryPocket.";
   return (
     <View style={styles.screen}>
       <ScrollView contentContainerStyle={styles.scroll}>
@@ -45,13 +37,14 @@ export function CheckScreen({ draft, settings, onToggle, onChangeText, onCheck, 
           value={draft.text}
           onChangeText={onChangeText}
           multiline
-          placeholder="Type what the photo shows or what you said."
+          placeholder="Type what the photo shows or what you said, or edit the words that were read."
           placeholderTextColor={theme.muted}
           style={styles.input}
         />
+        {draft.recognizing ? <Text style={styles.note}>Reading this capture on this device.</Text> : null}
         <Text style={styles.note}>{draft.note}</Text>
         {draft.error ? <Text style={styles.error}>{draft.error}</Text> : null}
-        <Text style={styles.targets}>{targets} Calendar apps are not opened yet.</Text>
+        <Text style={styles.targets}>{targets}</Text>
         {settings.readRemindersAloud ? (
           <Text style={styles.note}>
             Read aloud is on. Open a reminder on the home screen and this device speaks it.

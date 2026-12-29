@@ -2,7 +2,7 @@
 
 MemoryPocket is a free iPhone and Android app for people whose memory is unreliable. One large button captures a photo or a sound. Confirm turns that capture into calendar events, reminders, and bills. The app is local-first: it works offline, and the capture, the extracted facts, and the settings stay on the device.
 
-Version 0.2.0 wires the Expo app to that Rust core. Confirm sends `capture.submitted` and shows the `extraction.result` and `schedule.create` the core returns. The document store stays on the device across restarts. Photo and sound capture use the camera and microphone. Spoken dates and clock times use the device time zone. Reminder nudges and the 30 minute recording note are local notifications, and reminders can be read aloud. Video capture, on-device models, and network gateways are later work. Those switches exist in Settings and stay off.
+Version 0.3.0 reads a photo or a recording on the phone, still offline, and puts the words on Check so you can edit them. Confirm still sends `capture.submitted` and shows the `extraction.result` and `schedule.create` the core returns. After you approve Check, MemoryPocket can copy the included events into calendars you picked, and on iPhone it can copy reminders into Apple Reminders. You can mark a reminder done so its nudges stop. The document store stays on the device across restarts. Video capture, local models, and network gateways are later work. Those switches exist in Settings and stay off.
 
 ## Who it helps
 
@@ -12,7 +12,7 @@ Someone who needs to get a fact out of their head before it disappears. A bill o
 
 The home screen keeps one round button at the bottom. A ring of labels around it shows the modes. Moving into a mode gives a short haptic tick.
 
-| Gesture | Result in 0.2.0 |
+| Gesture | Result in 0.3.0 |
 | --- | --- |
 | Tap | Photo. Opens the camera. If the camera is unavailable, it opens the photo library. A short press that stays inside a small movement slop (under half a second, under 16 pixels). |
 | Press and hold, then slide down | Sound. Recording latches. |
@@ -36,12 +36,15 @@ If a recording is still going after 30 minutes, the app shows a gentle note: you
 
 Confirm is the handoff to the task manager in the Rust core.
 
-1. The phone sends a `capture.submitted` message: an id, photo or audio, the time, whether to keep the original, and the text. Text is the transcript for a sound, or the OCR-like text for a photo. Media bytes stay in a file on the device. The message carries a path, not the file.
-2. The core checks Settings. A value outside the allowed range stops the run.
-3. The rules engine reads the text and returns an `extraction.result`: dates, times, amounts, due dates, senders, and tasks. Each item has the words it matched, a normalized value, and a confidence score from 0 to 1.
-4. The scheduler builds a `schedule.create` message: zero or one event, zero or one reminder, and zero or one bill for that capture.
-5. Check shows those proposals. Each row can be included or left out. The confidence is shown as a percent. A text field holds the words. Photo and sound files do not transcribe themselves yet, so you type what the picture shows or what you said. The rules run again as the words change.
-6. **Check** keeps the included rows. The core appends the capture, its extracted items, and the included events, reminders, and bills to the on-device document. The phone saves that document. Reminders land on the stories strip when they are due today in the device time zone. If "Keep originals" is off, the file is deleted and the path is not stored.
+1. The phone reads the capture on the device. A photo is read with Apple Vision on iPhone, or with on-device ML Kit text recognition on Android. A recording is transcribed with Apple Speech on iPhone, or with Android on-device speech recognition. Nothing is sent to a cloud recognizer. If reading is unavailable, denied, or fails, the capture stays and Check offers a text field.
+2. The phone sends a `capture.submitted` message: an id, photo or audio, the time, whether to keep the original, and the text. Text is the transcript for a sound, or the words read from a photo. Media bytes stay in a file on the device. The message carries a path, not the file.
+3. The core checks Settings. A value outside the allowed range stops the run.
+4. The rules engine reads the text and returns an `extraction.result`: dates, times, amounts, due dates, senders, and tasks. Each item has the words it matched, a normalized value, and a confidence score from 0 to 1.
+5. The scheduler builds a `schedule.create` message: zero or one event, zero or one reminder, and zero or one bill for that capture.
+6. Check shows those proposals. Each row can be included or left out. The confidence is shown as a percent. A text field holds the words. You can edit them. Typing is optional when the phone already filled the field. The rules run again as the words change. Nothing is saved until you tap Check.
+7. **Check** keeps the included rows. The core appends the capture, its extracted items, and the included events, reminders, and bills to the on-device document. The phone saves that document. If you picked writable calendars, the phone then copies included events into those calendars. On iPhone it can also copy included reminders into Apple Reminders lists you picked. On Android, reminders stay MemoryPocket notifications. If permission is denied or a write fails, the MemoryPocket copy stays. Reminders land on the stories strip when they are due today in the device time zone. If "Keep originals" is off, the file is deleted and the path is not stored.
+
+A recording of "Dentist next Tuesday at 3" should fill that phrase, and the rules should produce the matching date and time. A photo of a bill should fill the amount, due date, and sender when those words are on the page.
 
 ### What the rules notice
 
@@ -71,15 +74,23 @@ The score is how sure the rule is, not a promise.
 - "at 3" with no am or pm is about 0.62, because afternoon is a guess.
 - A dollar amount with a `$` and cents is about 0.92.
 
-Check always shows the percent for that row. Leave a row out if the guess is wrong. The core does not auto-post anything to a calendar. Creation happens when the person taps Check.
+Check always shows the percent for that row. Leave a row out if the guess is wrong. The core does not write a calendar itself. Creation happens when the person taps Check. The phone then copies included events, and on iPhone included reminders, into the calendars picked in Settings.
 
 ### What gets created
 
-- **Event**, only when a date and a spoken clock time are both present. It lasts one hour. The title is the task if there is one ("Dentist"), otherwise a short clip of the text. Calendar targets are copied from Settings. An empty list means the event stays inside MemoryPocket.
+- **Event**, only when a date and a spoken clock time are both present. It lasts one hour. The title is the task if there is one ("Dentist"), otherwise a short clip of the text. Calendar kinds from Settings are stored on the event. The actual copy uses the writable calendars you picked. An empty pick means the event stays inside MemoryPocket.
 - **Reminder**, when there is a date that is not only the due date of a bill. If nobody said a clock time, the reminder is at 09:00. If the phrase is "tonight" and there is no clock time, it is at 19:00. Those default times lower the confidence. "Read reminders aloud" is copied from Settings onto the reminder.
 - **Bill**, when there is an amount and a date or due date. The payee is the sender, or "Bill" if none was found. The amount is stored in cents. A bill that has no separate task and no clock time does not also become a reminder.
 
-Spoken clock times are civil times in the device time zone. The phone sends `utc_offset_minutes` (minutes east of UTC) with the capture. US Pacific in December is -480, so "at 3" on 22 December 2026 is stored as `2026-12-22T23:00:00Z` and shown as 3:00 PM. "Today" and "tomorrow" use the device's calendar date, including late evening when UTC has already rolled forward. An offset of 0 keeps the older UTC behavior. Calendar apps are still not opened. Targets are saved on the event for a later copy.
+Spoken clock times are civil times in the device time zone. The phone sends `utc_offset_minutes` (minutes east of UTC) with the capture. US Pacific in December is -480, so "at 3" on 22 December 2026 is stored as `2026-12-22T23:00:00Z` and shown as 3:00 PM. "Today" and "tomorrow" use the device's calendar date, including late evening when UTC has already rolled forward. An offset of 0 keeps the older UTC behavior.
+
+### Calendar copies
+
+Settings lists writable calendars from the phone's own calendar store. On iPhone that is EventKit: Apple Calendar, Apple Reminders, and Google calendars already synced to the iPhone. On Android that is the calendar provider, including Google and Samsung calendars. There is no Google Calendar sign-in and no Google Calendar API.
+
+A retry does not write a second copy. MemoryPocket stores the native id of each successful copy. If you delete a capture, MemoryPocket deletes its own events, reminders, and bills, and it tries to delete the matching calendar copies. If the phone cannot remove a calendar copy, the MemoryPocket item is still gone and the app says the calendar copy may still be there. Deleting the capture does not remove a calendar event you later edited by hand beyond that stored id.
+
+Android reminders are not copied into a calendar. They stay local notifications inside MemoryPocket.
 
 The same phrases still resolve the same way. With the clock set to Tuesday 15 December 2026 at 12:00 UTC and offset 0:
 
@@ -91,17 +102,18 @@ The same phrases still resolve the same way. With the clock set to Tuesday 15 De
 Home is laid out like a profile, not a stack of forms.
 
 - The header shows an avatar, the name "My pocket", the line "On this device", and a gear that opens Settings.
-- A stories strip under the header is today's reminders. Tap one to read the title and time. If read aloud is on for that reminder, the story says so.
+- A stories strip under the header is today's reminders. Tap one to read the title and time. If read aloud is on for that reminder, the story says so. Mark done stops the remaining nudges for that reminder.
+- Open reminders lists every reminder that is not done, including ones due after today. Mark done on that list does the same thing.
 - A card shows safe to spend for the sample money cycle and opens the Money planner.
 - The feed lists captures like posts: photo or sound, the words that were captured, chips for what was extracted, and whether the original file is kept. Delete asks once, then removes the post. In the core, delete also removes events, reminders, and bills that came from that capture.
 
-A fresh install starts empty. Captures you confirm stay in the document store (`memorypocket.store.v2`) and come back after a restart. A settings file from 0.1.0 (`memorypocket.settings.v1`) is read once when the store is missing, then saved into the document. Delete asks once, then the core removes the capture and the events, reminders, and bills linked to it, and the phone deletes the file.
+A fresh install starts empty. Captures you confirm stay in the document store (`memorypocket.store.v2`) and come back after a restart. A 0.2.0 store is upgraded in place: captures, reminders, and settings stay, and the new calendar-copy list starts empty. A settings file from 0.1.0 (`memorypocket.settings.v1`) is read once when the store is missing, then saved into the document. Delete asks once, then the core removes the capture and the events, reminders, bills, and calendar-copy records linked to it, and the phone deletes the file and tries to delete the calendar copies.
 
 ## Reminders and nudges
 
 A reminder has a title, a due time, a done flag, and a read aloud flag.
 
-**Nudges** are repeats after the due time. The first is at the due time. The next ones follow every nudge interval, and they stop at the maximum per day. Defaults are 15 minutes and 8 nudges. Set the maximum to 0 and the plan is empty. The core function is `plan_nudges`. On iPhone and Android the phone schedules those future times as local notifications, and it reschedules them when you change the gap, the cap, or the list. Times that have already passed are not scheduled. The 30 minute recording note above is separate and is not counted in this daily cap. The web preview does not post system notifications.
+**Nudges** are repeats after the due time. The first is at the due time. The next ones follow every nudge interval, and they stop at the maximum per day. Defaults are 15 minutes and 8 nudges. Set the maximum to 0 and the plan is empty. The core function is `plan_nudges`. On iPhone and Android the phone schedules those future times as local notifications, and it reschedules them when you change the gap, the cap, or the list. Times that have already passed are not scheduled. Mark done sets the reminder's done flag, saves it, and cancels every remaining nudge for that reminder. The done flag survives a restart. The 30 minute recording note above is separate and is not counted in this daily cap. The web preview does not post system notifications.
 
 **Read aloud** is a saved choice. When it is on, new reminders are marked to be spoken. Opening one on the home screen speaks the title and the time with the device's speech API. Nothing is sent to a network speech service.
 
@@ -157,7 +169,8 @@ The gear in the profile header opens Settings. Values are saved on the device un
 | Slide direction swap | Off | Off or on |
 | One-handed mode | Off | Off or on. Moves the capture button toward the lower corner. |
 | Read reminders aloud | Off | Off or on. On speaks a reminder when you open it. |
-| Calendar targets | None | Apple, Google, Samsung. Any combination. None means events stay in MemoryPocket. |
+| Calendar targets | None | Filled from the writable calendars you pick. Apple, Google, Samsung. None means events stay in MemoryPocket. |
+| Writable calendars | None | Event calendars on this phone. On iPhone, reminder lists too. Copies are written only after Check. |
 | Local AI fallback | Off | Coming later. Cannot be turned on. |
 | Ollama connection | Off | Coming later. Cannot be turned on. |
 | AI gateway | Off | Coming later. Cannot be turned on. |
@@ -171,23 +184,24 @@ MemoryPocket is local-first.
 
 - The core store is a JSON document on the device. There is no account and no MemoryPocket server in this design.
 - Captures, extracted items, events, reminders, bills, income rows, and settings stay in that document.
-- Original photo and sound files stay on the device when "Keep originals" is on, which is the default. Delete on a feed item removes the post and, in the core, the capture plus the events, reminders, and bills linked to it.
+- Original photo and sound files stay on the device when "Keep originals" is on, which is the default. Delete on a feed item removes the post and, in the core, the capture plus the events, reminders, and bills linked to it. The phone also tries to delete calendar copies of those items.
+- Speech recognition and photo text recognition run on the device. The app does not fall back to a cloud recognizer if on-device reading is missing.
 - The bridge messages may contain the words that were seen or heard, because the rules need that text. They are not uploaded by anything in this repository.
-- This version does not call a model, an Ollama server, or a gateway. Those paths are extension points and they are marked unavailable.
+- This version does not call a model, an Ollama server, or a gateway. Those paths are extension points and they are marked unavailable. Calendar copies use the phone calendar store, not a network calendar API.
 - A later gateway, if it is built, must ask for consent per item before any capture leaves the device. That code is not in this version.
 - The repository holds no secrets, tokens, serials, or personal identifiers. Expo project ids and EAS credentials are not committed. Add those in your own Expo account when you are ready to build a binary.
 
 ## Architecture
 
-The Rust core is the operator. It owns the data model, the capture pipeline, the rules engine, scheduling, the money planner, and storage with versioned migrations. The Expo app is the interface. Camera, microphone, local notifications, and speech are device adapters. They talk to the core with JSON only. Copying an event into Apple, Google, or Samsung calendar apps is still later.
+The Rust core is the operator. It owns the data model, the capture pipeline, the rules engine, scheduling, the money planner, and storage with versioned migrations. The Expo app is the interface. Camera, microphone, on-device reading, local notifications, speech, and the phone calendar store are device adapters. They talk to the core with JSON only.
 
 ```mermaid
 flowchart TB
   subgraph phone [On the device]
     UI[Expo UI]
-    Adapters[Camera mic notifications speech]
+    Adapters[Camera mic reading notifications calendar]
     Core[Rust core]
-    Store[(JSON store schema v2)]
+    Store[(JSON store schema v3)]
     UI -->|core.request JSON| Core
     Adapters --> UI
     Core --> Rules[Rules extractor]
@@ -196,13 +210,13 @@ flowchart TB
     Core --> Store
   end
   Calendars[Apple Google Samsung calendars]
-  Adapters -.->|later copy of a confirmed event| Calendars
+  Adapters -->|copy of a confirmed event or iPhone reminder| Calendars
 ```
 
 Extension points already in the core:
 
 - The `Extractor` trait. `RulesExtractor` is the only implementation. A local model or an Ollama client can be added beside it without changing the message shapes.
-- `capabilities()` lists `rules_extractor` as available, and lists local model, Ollama, in-app MCP, the HTTP gateway, agent-to-agent, and video as unavailable.
+- `capabilities()` lists `rules_extractor`, `on_device_recognition`, and `calendar_copy` as available, and lists local model, Ollama, in-app MCP, the HTTP gateway, agent-to-agent, and video as unavailable.
 
 Not in this version, on purpose: an in-app MCP server, a llama.cpp fallback, an Ollama client, an HTTP gateway, and agent-to-agent messaging. Do not stub those as if they worked.
 
@@ -210,7 +224,7 @@ Not in this version, on purpose: an in-app MCP server, a llama.cpp fallback, an 
 
 Three messages are specified. Schemas live in `schemas/`. Examples live in `schemas/examples/`. The Rust types use the same field names, and tests reject a document that does not match.
 
-The phone does not call those messages by themselves. It sends one `core.request` and reads one `core.response`. The request carries the current document, the op, and, for a capture, the device offset. The response carries the document to save, plus `extraction.result` and `schedule.create` when the op is `capture.submitted`. Preview does not write the document. `schedule.commit` does, and only for ids in `include_ids`. Other ops are `store.empty`, `capture.delete`, `settings.save`, `income.upsert`, `income.delete`, `money.plan`, and `nudges.plan`. The core never reads or writes a file. The phone does.
+The phone does not call those messages by themselves. It sends one `core.request` and reads one `core.response`. The request carries the current document, the op, and, for a capture, the device offset. The response carries the document to save, plus `extraction.result` and `schedule.create` when the op is `capture.submitted`. Preview does not write the document. `schedule.commit` does, and only for ids in `include_ids`. Other ops are `store.empty`, `capture.delete`, `settings.save`, `income.upsert`, `income.delete`, `money.plan`, `nudges.plan`, `reminder.done`, and `calendar.copies.save`. The core never reads or writes a file. The phone does.
 
 ```json
 {
@@ -219,7 +233,7 @@ The phone does not call those messages by themselves. It sends one `core.request
   "op": "capture.submitted",
   "utc_offset_minutes": -480,
   "now": "2026-12-15T20:00:00Z",
-  "document": { "schema_version": 2 },
+  "document": { "schema_version": 3 },
   "message": { "type": "capture.submitted", "version": "1" }
 }
 ```
@@ -322,9 +336,10 @@ The on-device document has `schema_version`.
 | --- | --- |
 | 0 | Empty object. |
 | 1 | `captures`, `events`, `reminders`, `bills`, `income`. |
-| 2 | Settings, current version. |
+| 2 | Settings. |
+| 3 | Calendar copies, current version. |
 
-`migrate` moves up or down one version at a time. Going from 2 down to 1 drops settings. Coming back to 2 writes default settings. Captures survive that round trip. A document newer than this build is refused, so an older app does not guess at a future shape.
+`migrate` moves up or down one version at a time. Going from 3 down to 2 drops calendar copies. Going from 2 down to 1 drops settings. Coming back up writes defaults or an empty copy list. Captures survive that round trip. A 0.2.0 document is version 2 and upgrades to version 3 on load. A document newer than this build is refused, so an older app does not guess at a future shape.
 
 ## Build, test, and CI
 
@@ -352,7 +367,7 @@ npm test
 npm start
 ```
 
-`npm test` checks the gesture state machine, the money formula, settings sanitizing, the time zone offset, pocket persistence, nudge and recording schedules, speech lines, and the WASM bridge against the JavaScript fallback. It does not need a phone. `npm start` opens the Expo dev tools. Phone binaries are meant to be built with Expo Application Services (EAS), because a Mac is not required:
+`npm test` checks the gesture state machine, the money formula, settings sanitizing, the time zone offset, pocket persistence, nudge and recording schedules, speech lines, recognition notes, calendar copy planning, reminder done, and the WASM bridge against the JavaScript fallback. It does not need a phone. `npm start` opens the Expo dev tools. Phone binaries are meant to be built with Expo Application Services (EAS), because a Mac is not required:
 
 ```bash
 cd app
@@ -362,7 +377,7 @@ npx eas build --platform ios --profile production
 
 `app/eas.json` only names profiles. It has no credentials, no tokens, and no Expo project id. `eas build` will ask you to log in and will store credentials in your Expo account, not in git. Do not commit them.
 
-There is no iOS or Android project directory yet. Expo generates the native projects in the cloud when you build.
+There is no iOS or Android project directory yet. Expo generates the native projects in the cloud when you build. On-device reading, calendar copies, and the extra permission prompts need that development or store build. Expo Go can still open the web-style preview path for typing, Check, and the store, but it does not include the local recognition module.
 
 ### Bazel
 
@@ -396,38 +411,37 @@ The workflow sets `contents: read` and uses no secrets.
 
 ## Versioning and releases
 
-The version is **0.2.0** in all of these places:
+The version is **0.3.0** in all of these places:
 
 - `core/Cargo.toml` (via the workspace)
 - `app/package.json`
 - `app/app.json`
 - `CHANGELOG.md`
 
-Releases follow semantic versioning. The changelog is the human record. When a release is published, create **one git tag** on the release commit on `main`, named `v` plus the version (`v0.2.0`). Do not tag every pull request. The 0.1.0 tag, if you publish that release, belongs on the 0.1.0 commit. This tree is 0.2.0. The tag is added at publish time, not by the pull request itself.
+Releases follow semantic versioning. The changelog is the human record. When a release is published, create **one git tag** on the release commit on `main`, named `v` plus the version (`v0.3.0`). Do not tag every pull request. This tree is 0.3.0. The tag is added at publish time, not by the pull request itself.
 
 ## Roadmap
 
 | When | What |
 | --- | --- |
 | 0.1.0 | Rules engine, JSON messages, store migrations, Expo shell, Settings, sample Check and Money screens. |
-| 0.2.0 (this tree) | The phone calls the core. The store survives restarts. Photo and sound capture. Device time zone. Local nudges, the 30 minute recording notification, and read aloud. |
+| 0.2.0 | The phone calls the core. The store survives restarts. Photo and sound capture. Device time zone. Local nudges, the 30 minute recording notification, and read aloud. |
+| 0.3.0 (this tree) | On-device reading of photos and recordings. Optional typing. Calendar copies through the phone calendar store. Mark a reminder done. |
 | 1.1 | Video in the slide-up slot. The "coming soon" label goes away. |
-| Later | Local model fallback, then an Ollama connection, so a photo or a sound does not need typed words. |
-| Later | Copy a confirmed event into Apple, Google, or Samsung calendar apps. |
+| Later | Local model fallback, then an Ollama connection, for words the rules still miss. |
 | Later | In-app MCP server. |
 | Later | HTTP gateway that asks for consent on each item before it leaves the device. |
 | Later | Agent-to-agent link. |
 
 Each later item should land behind the capability list, off until it works on device, with originals still local by default.
 
-## What 0.2.0 still leaves for later
+## What 0.3.0 still leaves for later
 
-- Reading text out of a photo, and turning a sound into words. Check has a text field for that until a local model exists.
 - Video capture. The slide slot and the Settings switch stay off.
-- Opening Apple, Google, or Samsung calendar apps. Targets are saved on the event.
 - Local AI, Ollama, the AI gateway, in-app MCP, and agent-to-agent. The capability list marks them unavailable.
 - Recurring income. The flag is stored. The planner counts the dated row.
-- The web preview does not schedule system notifications. iPhone and Android do.
+- The web preview does not read photos or recordings, does not copy calendars, and does not schedule system notifications. iPhone and Android development builds do.
+- Android on-device file transcription needs Android 13 or later and an installed on-device speech model. Older Android phones keep the capture and ask you to type.
 - Haptics use the platform vibrate API. A device with no vibrator simply does not tick.
 
 ## Layout
@@ -436,6 +450,7 @@ Each later item should land behind the capability list, off until it works on de
 core/                 Rust crate, including the JSON dispatch and WASM entry
 schemas/              JSON Schemas and examples
 app/                  Expo TypeScript shell
+app/modules/          Local Expo module for on-device reading
 app/assets/           WASM build of the core
 scripts/build-core.sh Rebuild WASM and the JS fallback
 MODULE.bazel          Bazel workspace
