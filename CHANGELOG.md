@@ -4,6 +4,25 @@ All notable changes to MemoryPocket are recorded here.
 
 The format is based on Keep a Changelog, and this project follows semantic versioning. Each published release gets one git tag, named `v` plus the version, for example `v0.1.0`. Tags are created when a release is published. Pull requests are not tagged on their own.
 
+## [0.3.0] - 2026-12-29
+
+### Added
+
+- On-device reading of captured photos and recordings. iPhone uses Apple Vision and Apple Speech. Android uses on-device ML Kit text recognition and on-device speech recognition. There is no cloud fallback.
+- Check fills the words when reading works. Typing stays available. You can edit the words. Nothing is saved until Check.
+- Copies of confirmed events into writable calendars the person picks, using the phone calendar store. iPhone can also copy reminders into Apple Reminders. Android reminders stay local notifications.
+- Mark done on a reminder. Remaining nudges for that reminder are cancelled, and the done flag survives a restart.
+- Schema version 3 stores calendar copy ids so a retry does not write a duplicate. A 0.2.0 store upgrades in place.
+
+### Changed
+
+- Deleting a capture also tries to delete the matching calendar copies. If that delete fails, MemoryPocket still removes its own copy and says the calendar copy may remain.
+- Settings lists writable calendars from the phone instead of treating calendar kinds as a later copy.
+
+### Still later
+
+- Video, local AI, Ollama, the AI gateway, and agent-to-agent.
+
 ## [0.2.0] - 2026-12-21
 
 ### Added

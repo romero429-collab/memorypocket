@@ -26,6 +26,7 @@ export default function App() {
         <HomeScreen
           posts={pocket.posts}
           stories={pocket.stories}
+          openReminders={pocket.openReminders}
           selectedStoryId={pocket.selectedStoryId}
           settings={pocket.settings}
           safeToSpendCents={pocket.money?.safe_to_spend_cents ?? null}
@@ -33,6 +34,7 @@ export default function App() {
           onOpenSettings={() => pocket.setScreen("settings")}
           onOpenMoney={() => pocket.setScreen("money")}
           onSelectStory={pocket.selectStory}
+          onMarkDone={(id) => void pocket.markReminderDone(id)}
           onDelete={(id) => void pocket.deletePost(id)}
           onPhoto={() => void pocket.onPhoto()}
           onLatchAudio={() => void pocket.onLatchAudio()}
@@ -64,7 +66,13 @@ export default function App() {
       {pocket.screen === "settings" ? (
         <SettingsScreen
           settings={pocket.settings}
+          eventCalendars={pocket.eventCalendars}
+          reminderCalendars={pocket.reminderCalendars}
+          selectedEventCalendarIds={pocket.selectedEventCalendarIds}
+          selectedReminderCalendarIds={pocket.selectedReminderCalendarIds}
           onChange={(next) => void pocket.updateSettings(next)}
+          onCalendars={(eventIds, reminderIds) => void pocket.setSelectedCalendars(eventIds, reminderIds)}
+          onLoadCalendars={() => pocket.refreshCalendars()}
           onBack={() => pocket.setScreen("home")}
         />
       ) : null}

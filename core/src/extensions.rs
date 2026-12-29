@@ -56,6 +56,16 @@ pub fn capabilities() -> Vec<Capability> {
             note: "Planned agent-to-agent link.",
         },
         Capability {
+            id: "on_device_recognition",
+            available: true,
+            note: "Phone adapters read photos and speech on the device. The core still extracts from the text.",
+        },
+        Capability {
+            id: "calendar_copy",
+            available: true,
+            note: "Phone adapters copy confirmed events and reminders into calendars the person selected.",
+        },
+        Capability {
             id: "video_capture",
             available: false,
             note: "Planned in version 1.1.",

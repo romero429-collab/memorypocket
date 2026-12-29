@@ -63,6 +63,13 @@ export interface CoreReminder {
   confidence: number;
 }
 
+export interface CoreCalendarCopy {
+  item_id: string;
+  item_kind: "event" | "reminder";
+  calendar_id: string;
+  native_id: string;
+}
+
 export interface CoreBill {
   id: string;
   capture_id: string;
@@ -107,6 +114,7 @@ export interface CoreDocument {
   bills: CoreBill[];
   income: CoreIncome[];
   settings: CoreSettings;
+  calendar_copies: CoreCalendarCopy[];
 }
 
 export interface CoreSchedule {
@@ -139,11 +147,15 @@ export interface CoreResponse {
   deleted?: boolean;
   nudges?: string[];
   money?: CoreMoney;
+  updated?: boolean;
+  calendar_copies?: CoreCalendarCopy[];
 }
 
 export interface PocketFile {
   cash_on_hand_cents: number;
   document: CoreDocument;
+  selected_event_calendar_ids: string[];
+  selected_reminder_calendar_ids: string[];
 }
 
 export interface CoreExports {
@@ -187,13 +199,14 @@ export function emptySettings(): CoreSettings {
 
 export function emptyDocument(): CoreDocument {
   return {
-    schema_version: 2,
+    schema_version: 3,
     captures: [],
     events: [],
     reminders: [],
     bills: [],
     income: [],
     settings: emptySettings(),
+    calendar_copies: [],
   };
 }
 
@@ -406,14 +419,20 @@ function normalizeSettings(value: unknown): CoreSettings {
 export function normalizeDocument(value: unknown): CoreDocument {
   const raw = isRecord(value) ? value : {};
   return {
-    schema_version: typeof raw.schema_version === "number" ? raw.schema_version : 2,
+    schema_version: typeof raw.schema_version === "number" ? raw.schema_version : 3,
     captures: asArray(raw.captures),
     events: asArray(raw.events),
     reminders: asArray(raw.reminders),
     bills: asArray(raw.bills),
     income: asArray(raw.income),
     settings: normalizeSettings(raw.settings),
+    calendar_copies: asArray(raw.calendar_copies),
   };
+}
+
+function readIds(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter((item): item is string => typeof item === "string" && item.trim() !== "");
 }
 
 export function parsePocket(raw: string | null, legacy: unknown): PocketFile {
@@ -423,6 +442,8 @@ export function parsePocket(raw: string | null, legacy: unknown): PocketFile {
       ...emptyDocument(),
       settings: isRecord(legacy) ? legacy : emptySettings(),
     }),
+    selected_event_calendar_ids: [],
+    selected_reminder_calendar_ids: [],
   });
   if (!raw) return fallback();
   try {
@@ -432,10 +453,17 @@ export function parsePocket(raw: string | null, legacy: unknown): PocketFile {
       return {
         cash_on_hand_cents: clampMoneyCents(parsed.cash_on_hand_cents),
         document: normalizeDocument(parsed.document),
+        selected_event_calendar_ids: readIds(parsed.selected_event_calendar_ids),
+        selected_reminder_calendar_ids: readIds(parsed.selected_reminder_calendar_ids),
       };
     }
     if (typeof parsed.schema_version === "number") {
-      return { cash_on_hand_cents: 0, document: normalizeDocument(parsed) };
+      return {
+        cash_on_hand_cents: 0,
+        document: normalizeDocument(parsed),
+        selected_event_calendar_ids: [],
+        selected_reminder_calendar_ids: [],
+      };
     }
   } catch {
     return fallback();
@@ -447,6 +475,8 @@ export function serializePocket(pocket: PocketFile): string {
   return JSON.stringify({
     cash_on_hand_cents: clampMoneyCents(pocket.cash_on_hand_cents),
     document: pocket.document,
+    selected_event_calendar_ids: pocket.selected_event_calendar_ids ?? [],
+    selected_reminder_calendar_ids: pocket.selected_reminder_calendar_ids ?? [],
   });
 }
 
@@ -585,6 +615,21 @@ export function storiesFromDocument(
       title: reminder.title,
       timeLabel: formatClock(reminder.due_at, timeZone),
       readAloud: reminder.read_aloud,
+    }));
+}
+
+export function openRemindersFromDocument(
+  document: CoreDocument,
+  timeZone: string,
+): { id: string; title: string; timeLabel: string; dayLabel: string }[] {
+  return (document.reminders ?? [])
+    .filter((reminder) => !reminder.done)
+    .sort((left, right) => (left.due_at < right.due_at ? -1 : left.due_at > right.due_at ? 1 : 0))
+    .map((reminder) => ({
+      id: reminder.id,
+      title: reminder.title,
+      timeLabel: formatClock(reminder.due_at, timeZone),
+      dayLabel: formatWhen(reminder.due_at, timeZone, false),
     }));
 }
 

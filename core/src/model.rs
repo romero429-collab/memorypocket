@@ -79,6 +79,26 @@ pub struct ExtractedItem {
     pub confidence: f64,
 }
 
+/// Whether a calendar copy is an event or a reminder.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum CalendarCopyKind {
+    Event,
+    Reminder,
+}
+
+/// A confirmed event or reminder copied into a calendar on this phone.
+/// `native_id` is the id the phone calendar store assigned. It stays on the
+/// device and is used so a retry does not write a second copy.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CalendarCopy {
+    pub item_id: String,
+    pub item_kind: CalendarCopyKind,
+    pub calendar_id: String,
+    pub native_id: String,
+}
+
 /// A calendar event created from a capture.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

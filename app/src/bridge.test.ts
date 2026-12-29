@@ -135,9 +135,15 @@ test("the pocket file keeps captures, items, events, reminders, bills, income, a
       },
     ],
     settings: coreSettingsFromApp(sampleSettings({ readRemindersAloud: true })),
+    calendar_copies: [],
   };
   const again = parsePocket(
-    serializePocket({ cash_on_hand_cents: 42_000, document }),
+    serializePocket({
+      cash_on_hand_cents: 42_000,
+      document,
+      selected_event_calendar_ids: [],
+      selected_reminder_calendar_ids: [],
+    }),
     null,
   );
   assert.equal(again.cash_on_hand_cents, 42_000);

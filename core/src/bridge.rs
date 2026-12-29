@@ -56,6 +56,8 @@ fn dispatch_value(request_json: &str) -> Result<Value, CoreError> {
         "income.delete" => income_delete(obj),
         "money.plan" => money_plan(obj),
         "nudges.plan" => nudges_plan(obj),
+        "reminder.done" => reminder_done(obj),
+        "calendar.copies.save" => calendar_copies_save(obj),
         other => Err(CoreError::Message(format!("unknown op {other}"))),
     }
 }
@@ -121,8 +123,63 @@ fn schedule_commit(obj: &Map<String, Value>) -> Result<Value, CoreError> {
 fn capture_delete(obj: &Map<String, Value>) -> Result<Value, CoreError> {
     let mut document = read_document(obj)?;
     let id = read_id(obj)?;
+    let copies: Vec<crate::model::CalendarCopy> = document
+        .events
+        .iter()
+        .filter(|event| event.capture_id == id)
+        .flat_map(|event| {
+            document
+                .calendar_copies
+                .iter()
+                .filter(move |copy| copy.item_id == event.id)
+                .cloned()
+        })
+        .chain(
+            document
+                .reminders
+                .iter()
+                .filter(|reminder| reminder.capture_id == id)
+                .flat_map(|reminder| {
+                    document
+                        .calendar_copies
+                        .iter()
+                        .filter(move |copy| copy.item_id == reminder.id)
+                        .cloned()
+                }),
+        )
+        .collect();
     let deleted = document.delete_capture(&id);
-    Ok(ok_body(json!({ "document": document, "deleted": deleted })))
+    Ok(ok_body(json!({
+        "document": document,
+        "deleted": deleted,
+        "calendar_copies": copies,
+    })))
+}
+
+fn reminder_done(obj: &Map<String, Value>) -> Result<Value, CoreError> {
+    let mut document = read_document(obj)?;
+    let id = read_id(obj)?;
+    let done = obj.get("done").and_then(Value::as_bool).unwrap_or(true);
+    let updated = document.set_reminder_done(&id, done);
+    if !updated {
+        return Err(CoreError::Message("reminder id was not found".into()));
+    }
+    Ok(ok_body(json!({ "document": document, "updated": updated })))
+}
+
+fn calendar_copies_save(obj: &Map<String, Value>) -> Result<Value, CoreError> {
+    let mut document = read_document(obj)?;
+    let copies: Vec<crate::model::CalendarCopy> = match obj.get("copies") {
+        Some(value) => serde_json::from_value(value.clone())
+            .map_err(|err| CoreError::Message(err.to_string()))?,
+        None => {
+            return Err(CoreError::Message("copies is required".into()));
+        }
+    };
+    for copy in copies {
+        document.upsert_calendar_copy(copy)?;
+    }
+    Ok(ok_body(json!({ "document": document })))
 }
 
 fn settings_save(obj: &Map<String, Value>) -> Result<Value, CoreError> {
@@ -329,10 +386,10 @@ mod tests {
     }
 
     #[test]
-    fn empty_store_is_schema_v2() {
+    fn empty_store_is_schema_v3() {
         let response = call(json!({"type": "core.request", "version": "1", "op": "store.empty"}));
         assert_eq!(response["ok"], true);
-        assert_eq!(response["document"]["schema_version"], 2);
+        assert_eq!(response["document"]["schema_version"], 3);
         assert!(response["document"]["captures"]
             .as_array()
             .unwrap()
@@ -463,6 +520,169 @@ mod tests {
             .unwrap()
             .is_empty());
         assert!(deleted["document"]["reminders"]
+            .as_array()
+            .unwrap()
+            .is_empty());
+    }
+
+    #[test]
+    fn marking_a_reminder_done_persists_and_clears_nudges() {
+        let preview = call(json!({
+            "type": "core.request",
+            "version": "1",
+            "op": "capture.submitted",
+            "utc_offset_minutes": 0,
+            "now": "2026-12-15T12:00:00Z",
+            "message": dentist_message(),
+        }));
+        let reminder_id = preview["schedule"]["reminders"][0]["id"].as_str().unwrap();
+        let committed = call(json!({
+            "type": "core.request",
+            "version": "1",
+            "op": "schedule.commit",
+            "document": preview["document"],
+            "capture": preview["capture"],
+            "schedule": preview["schedule"],
+            "include_ids": [reminder_id],
+        }));
+        let marked = call(json!({
+            "type": "core.request",
+            "version": "1",
+            "op": "reminder.done",
+            "document": committed["document"],
+            "id": reminder_id,
+        }));
+        assert_eq!(marked["ok"], true);
+        assert_eq!(marked["document"]["reminders"][0]["done"], true);
+        let again = call(json!({
+            "type": "core.request",
+            "version": "1",
+            "op": "reminder.done",
+            "document": marked["document"],
+            "id": reminder_id,
+            "done": true,
+        }));
+        assert_eq!(again["document"]["reminders"][0]["done"], true);
+        let missing = call(json!({
+            "type": "core.request",
+            "version": "1",
+            "op": "reminder.done",
+            "document": marked["document"],
+            "id": "missing",
+        }));
+        assert_eq!(missing["ok"], false);
+    }
+
+    #[test]
+    fn calendar_copies_upsert_and_leave_with_the_capture() {
+        let preview = call(json!({
+            "type": "core.request",
+            "version": "1",
+            "op": "capture.submitted",
+            "utc_offset_minutes": 0,
+            "now": "2026-12-15T12:00:00Z",
+            "message": dentist_message(),
+        }));
+        let event_id = preview["schedule"]["events"][0]["id"].as_str().unwrap();
+        let reminder_id = preview["schedule"]["reminders"][0]["id"].as_str().unwrap();
+        let committed = call(json!({
+            "type": "core.request",
+            "version": "1",
+            "op": "schedule.commit",
+            "document": preview["document"],
+            "capture": preview["capture"],
+            "schedule": preview["schedule"],
+            "include_ids": [event_id, reminder_id],
+        }));
+        let saved = call(json!({
+            "type": "core.request",
+            "version": "1",
+            "op": "calendar.copies.save",
+            "document": committed["document"],
+            "copies": [{
+                "item_id": event_id,
+                "item_kind": "event",
+                "calendar_id": "cal_home",
+                "native_id": "native_1"
+            }],
+        }));
+        assert_eq!(saved["ok"], true);
+        assert_eq!(
+            saved["document"]["calendar_copies"]
+                .as_array()
+                .unwrap()
+                .len(),
+            1
+        );
+        let retry = call(json!({
+            "type": "core.request",
+            "version": "1",
+            "op": "calendar.copies.save",
+            "document": saved["document"],
+            "copies": [{
+                "item_id": event_id,
+                "item_kind": "event",
+                "calendar_id": "cal_home",
+                "native_id": "native_1"
+            }],
+        }));
+        assert_eq!(
+            retry["document"]["calendar_copies"]
+                .as_array()
+                .unwrap()
+                .len(),
+            1
+        );
+        let deleted = call(json!({
+            "type": "core.request",
+            "version": "1",
+            "op": "capture.delete",
+            "document": retry["document"],
+            "id": "cap_dentist",
+        }));
+        assert_eq!(deleted["deleted"], true);
+        assert_eq!(deleted["calendar_copies"][0]["native_id"], "native_1");
+        assert!(deleted["document"]["calendar_copies"]
+            .as_array()
+            .unwrap()
+            .is_empty());
+    }
+
+    #[test]
+    fn version_two_document_loads_through_dispatch() {
+        let response = call(json!({
+            "type": "core.request",
+            "version": "1",
+            "op": "money.plan",
+            "today": "2026-12-15",
+            "cash_on_hand_cents": 0,
+            "document": {
+                "schema_version": 2,
+                "captures": [],
+                "events": [],
+                "reminders": [],
+                "bills": [],
+                "income": [],
+                "settings": {
+                    "nudge_interval_minutes": 15,
+                    "max_nudges_per_day": 8,
+                    "overdraft_cushion_cents": 10000,
+                    "payday_mode": "none",
+                    "keep_originals": true,
+                    "slide_direction_swap": false,
+                    "one_handed_mode": false,
+                    "read_reminders_aloud": false,
+                    "calendar_targets": [],
+                    "local_ai_fallback": false,
+                    "ollama_connection": false,
+                    "ai_gateway": false,
+                    "video_enabled": false
+                }
+            }
+        }));
+        assert_eq!(response["ok"], true);
+        assert_eq!(response["document"]["schema_version"], 3);
+        assert!(response["document"]["calendar_copies"]
             .as_array()
             .unwrap()
             .is_empty());

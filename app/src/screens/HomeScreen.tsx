@@ -6,11 +6,12 @@ import { ProfileHeader } from "../components/ProfileHeader";
 import { StoriesStrip } from "../components/StoriesStrip";
 import { formatDollars } from "../money";
 import { theme } from "../theme";
-import type { AppSettings, FeedPost as FeedPostData, StoryReminder } from "../types";
+import type { AppSettings, FeedPost as FeedPostData, OpenReminder, StoryReminder } from "../types";
 
 interface Props {
   posts: FeedPostData[];
   stories: StoryReminder[];
+  openReminders: OpenReminder[];
   selectedStoryId: string | null;
   settings: AppSettings;
   safeToSpendCents: number | null;
@@ -18,6 +19,7 @@ interface Props {
   onOpenSettings: () => void;
   onOpenMoney: () => void;
   onSelectStory: (id: string) => void;
+  onMarkDone: (id: string) => void;
   onDelete: (id: string) => void;
   onPhoto: () => void;
   onLatchAudio: () => void;
@@ -28,6 +30,7 @@ interface Props {
 export function HomeScreen({
   posts,
   stories,
+  openReminders,
   selectedStoryId,
   settings,
   safeToSpendCents,
@@ -35,6 +38,7 @@ export function HomeScreen({
   onOpenSettings,
   onOpenMoney,
   onSelectStory,
+  onMarkDone,
   onDelete,
   onPhoto,
   onLatchAudio,
@@ -57,10 +61,43 @@ export function HomeScreen({
         />
         {banner ? <Text style={styles.banner}>{banner}</Text> : null}
         {selected ? (
-          <Text style={styles.storyDetail}>
-            {selected.title}. {selected.timeLabel}.
-            {selected.readAloud ? " Marked to read aloud." : ""}
-          </Text>
+          <View style={styles.storyBox}>
+            <Text style={styles.storyDetail}>
+              {selected.title}. {selected.timeLabel}.
+              {selected.readAloud ? " Marked to read aloud." : ""}
+            </Text>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Mark ${selected.title} done`}
+              onPress={() => onMarkDone(selected.id)}
+              style={styles.done}
+            >
+              <Text style={styles.doneText}>Mark done</Text>
+            </Pressable>
+          </View>
+        ) : null}
+        {openReminders.length > 0 ? (
+          <View style={styles.reminderList}>
+            <Text style={styles.reminderHeading}>Open reminders</Text>
+            {openReminders.map((reminder) => (
+              <View key={reminder.id} style={styles.reminderRow}>
+                <View style={styles.reminderText}>
+                  <Text style={styles.reminderTitle}>{reminder.title}</Text>
+                  <Text style={styles.reminderWhen}>
+                    {reminder.dayLabel}, {reminder.timeLabel}
+                  </Text>
+                </View>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Mark ${reminder.title} done`}
+                  onPress={() => onMarkDone(reminder.id)}
+                  style={styles.done}
+                >
+                  <Text style={styles.doneText}>Mark done</Text>
+                </Pressable>
+              </View>
+            ))}
+          </View>
         ) : null}
         <Pressable
           accessibilityRole="button"
@@ -98,7 +135,33 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: theme.paper },
   list: { flex: 1 },
   scroll: { paddingBottom: 16 },
-  storyDetail: { marginHorizontal: 20, marginTop: 8, color: theme.ink },
+  storyBox: { marginHorizontal: 20, marginTop: 8 },
+  storyDetail: { color: theme.ink },
+  reminderList: { marginHorizontal: 16, marginTop: 16 },
+  reminderHeading: { color: theme.ink, fontWeight: "700", marginBottom: 8 },
+  reminderRow: {
+    backgroundColor: theme.card,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: theme.line,
+    padding: 12,
+    marginBottom: 8,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+  },
+  reminderText: { flex: 1 },
+  reminderTitle: { color: theme.ink, fontWeight: "700" },
+  reminderWhen: { color: theme.muted, marginTop: 2 },
+  done: {
+    marginTop: 8,
+    alignSelf: "flex-start",
+    backgroundColor: theme.accent,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  doneText: { color: theme.white, fontWeight: "700" },
   banner: {
     marginHorizontal: 16,
     marginTop: 12,
